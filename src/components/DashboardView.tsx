@@ -10,12 +10,19 @@ import {
 } from '@tabler/icons-react';
 import { motion } from 'motion/react';
 import { apiFetch, ApiError, fileToBase64 } from '../lib/api';
-import { PAKISTAN_LOCATIONS } from '../lib/pakistanData';
+import {
+  PAKISTAN_LOCATIONS,
+  TRANSLATIONS,
+  translateApiError,
+  translateCity,
+  type LanguageCode,
+} from '../lib/pakistanData';
 import { formatPricePkr } from '../lib/security';
 import type { BookListing, BookRequest, PageView, ReservationItem, UserProfile } from '../types/marketplace';
 import { BookCard } from './BookCard';
 
 interface DashboardViewProps {
+  lang: LanguageCode;
   user: UserProfile | null;
   initialTab?: 'listings' | 'saved' | 'reservations' | 'requests' | 'groups' | 'profile';
   onOpenAuth: () => void;
@@ -30,6 +37,7 @@ interface DashboardViewProps {
 }
 
 export function DashboardView({
+  lang,
   user,
   initialTab = 'listings',
   onOpenAuth,
@@ -42,6 +50,7 @@ export function DashboardView({
   onLogout,
   onToast,
 }: DashboardViewProps) {
+  const t = TRANSLATIONS[lang];
   const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(false);
   const [myListings, setMyListings] = useState<BookListing[]>([]);
@@ -94,7 +103,7 @@ export function DashboardView({
       setCity(user.city);
       setArea(user.area);
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to load dashboard.', 'error');
+      onToast(err instanceof ApiError ? translateApiError(err.message, lang) : t.loadErrorBanner, 'error');
     } finally {
       setLoading(false);
     }
@@ -109,16 +118,14 @@ export function DashboardView({
       <section className="mx-auto max-w-2xl px-4 py-12 pb-24 sm:px-6">
         <div className="glass-panel rounded-3xl p-8 text-center">
           <IconBookmark className="mx-auto h-10 w-10 text-[#2B5B84] mb-3" stroke={1.75} />
-          <h1 className="font-display text-2xl font-bold text-[#1A2B3C]">Student Dashboard</h1>
-          <p className="mt-2 text-sm text-[#4B6075]">
-            Sign in to manage your book listings, saved books, reservations, Campus Groups, and verification badges.
-          </p>
+          <h1 className="font-display text-2xl font-bold text-[#1A2B3C]">{t.dashSignInTitle}</h1>
+          <p className="mt-2 text-sm text-[#4B6075]">{t.dashSignInSub}</p>
           <button
             type="button"
             onClick={onOpenAuth}
             className="mt-6 rounded-xl bg-[#2B5B84] px-6 py-3 text-sm font-semibold text-white hover:bg-[#204668]"
           >
-            Sign In / Create Account
+            {t.dashSignInCta}
           </button>
         </div>
       </section>
@@ -134,10 +141,13 @@ export function DashboardView({
       } else {
         await apiFetch(`/api/listings/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
       }
-      onToast(`Listing marked ${status}.`, 'success');
+      onToast(
+        lang === 'ur' ? 'اشتہار کی حالت اپ ڈیٹ ہو گئی۔' : `Listing marked ${status}.`,
+        'success',
+      );
       await loadDashboard();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to update listing.', 'error');
+      onToast(err instanceof ApiError ? translateApiError(err.message, lang) : t.loadErrorBanner, 'error');
     }
   };
 
@@ -147,10 +157,13 @@ export function DashboardView({
         method: 'PATCH',
         body: JSON.stringify({ action }),
       });
-      onToast(`Reservation updated (${action}).`, 'success');
+      onToast(
+        lang === 'ur' ? 'ریزرویشن اپ ڈیٹ ہو گئی۔' : `Reservation updated (${action}).`,
+        'success',
+      );
       await loadDashboard();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to update reservation.', 'error');
+      onToast(err instanceof ApiError ? translateApiError(err.message, lang) : t.loadErrorBanner, 'error');
     }
   };
 
@@ -163,9 +176,9 @@ export function DashboardView({
         body: JSON.stringify({ name, city, area }),
       });
       await onRefreshUser();
-      onToast('Profile settings saved.', 'success');
+      onToast(lang === 'ur' ? 'پروفائل کی ترتیبات محفوظ ہو گئیں۔' : 'Profile settings saved.', 'success');
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to update profile.', 'error');
+      onToast(err instanceof ApiError ? translateApiError(err.message, lang) : t.loadErrorBanner, 'error');
     } finally {
       setSavingProfile(false);
     }
@@ -180,10 +193,13 @@ export function DashboardView({
         body: JSON.stringify({ officialEmail: eduEmail, roleRequested }),
       });
       await onRefreshUser();
-      onToast(`Verified with ${res.institution}!`, 'success');
+      onToast(
+        lang === 'ur' ? `${res.institution} کے ساتھ تصدیق مکمل ہو گئی!` : `Verified with ${res.institution}!`,
+        'success',
+      );
       setEduEmail('');
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Verification failed.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.verificationFailed, 'error');
     } finally {
       setVerifying(false);
     }
@@ -212,7 +228,7 @@ export function DashboardView({
       onToast(res.message, 'success');
       await loadDashboard();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'ID submission failed.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.verificationFailed, 'error');
     } finally {
       setVerifying(false);
     }
@@ -229,7 +245,7 @@ export function DashboardView({
       setOtpCooldown(res.resendAvailableInSec || 60);
       onToast(res.message, 'success');
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to send verification code.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.resendFailed, 'error');
     }
   };
 
@@ -244,15 +260,15 @@ export function DashboardView({
       });
       setOtpCode('');
       await onRefreshUser();
-      onToast('Account OTP verified!', 'success');
+      onToast(lang === 'ur' ? 'اکاؤنٹ او ٹی پی کی تصدیق ہو گئی!' : 'Account OTP verified!', 'success');
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Invalid verification code.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.verificationFailed, 'error');
     }
   };
 
   const handleUnblock = async (targetUserId: string) => {
     await apiFetch('/api/blocks', { method: 'POST', body: JSON.stringify({ targetUserId }) });
-    onToast('User unblocked.', 'success');
+    onToast(lang === 'ur' ? 'صارف کو ان بلاک کر دیا گیا۔' : 'User unblocked.', 'success');
     await loadDashboard();
   };
 
@@ -263,7 +279,7 @@ export function DashboardView({
       await onRefreshUser();
       onNavigate('home');
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to delete account.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.loadErrorBanner, 'error');
     }
   };
 
@@ -277,22 +293,30 @@ export function DashboardView({
       <div className="glass-panel rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-2xl font-bold text-[#1A2B3C]">{user.name}</h1>
+            <h1 className="font-display text-2xl font-bold text-[#1A2B3C]" dir="auto">
+              {user.name}
+            </h1>
             {user.verified_teacher ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-[#FAF3E6] border border-[#E4D1AE] px-2.5 py-0.5 text-xs font-semibold text-[#8F601A]">
                 <IconSchool className="h-3.5 w-3.5" stroke={1.75} />
-                Verified Teacher
+                {t.verifiedTeacher}
               </span>
             ) : user.verified_student ? (
               <span className="inline-flex items-center gap-1 rounded-lg bg-[#E4EDF5] border border-[#BFD2E4] px-2.5 py-0.5 text-xs font-semibold text-[#2B5B84]">
                 <IconShieldCheck className="h-3.5 w-3.5" stroke={1.75} />
-                Verified Student
+                {t.verifiedStudent}
               </span>
             ) : null}
           </div>
           <p className="mt-1 text-xs text-[#4B6075]">
-            {user.email || user.phone} · {user.city}, {user.area}
-            {user.institution ? ` · ${user.institution}` : ''}
+            <span dir="ltr">{user.email || user.phone}</span> · {translateCity(user.city, lang)},{' '}
+            <span dir="auto">{user.area}</span>
+            {user.institution ? (
+              <>
+                {' '}
+                · <span dir="auto">{user.institution}</span>
+              </>
+            ) : null}
           </p>
         </div>
 
@@ -303,15 +327,15 @@ export function DashboardView({
               onClick={() => onNavigate('admin')}
               className="rounded-xl bg-[#2B5B84] px-4 py-2 text-xs font-semibold text-white hover:bg-[#204668] min-h-[40px]"
             >
-              Admin Console
+              {t.adminConsoleBtn}
             </button>
           )}
           <button
             type="button"
-            onClick={onNavigate.bind(null, 'messages')}
+            onClick={() => onNavigate('messages')}
             className="rounded-xl border border-[#CBD6E2] bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5] min-h-[40px]"
           >
-            Messages
+            {t.navMessages}
           </button>
           <button
             type="button"
@@ -319,7 +343,7 @@ export function DashboardView({
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5C1C3] bg-[#FAEDED] px-4 py-2 text-xs font-semibold text-[#9B3439] hover:bg-[#F3D8DA] min-h-[40px]"
           >
             <IconLogout className="h-3.5 w-3.5" stroke={1.75} />
-            <span>Sign Out</span>
+            <span>{t.signOut}</span>
           </button>
         </div>
       </div>
@@ -328,12 +352,12 @@ export function DashboardView({
       <div className="flex flex-wrap gap-2">
         {(
           [
-            { id: 'listings', label: `My Listings (${myListings.length})` },
-            { id: 'saved', label: `Saved Books (${savedBooks.length})` },
-            { id: 'reservations', label: `Reservations (${reservations.length})` },
-            { id: 'groups', label: `My Campus Groups (${myGroups.length})` },
-            { id: 'requests', label: `My Requests (${myRequests.length})` },
-            { id: 'profile', label: 'Profile & Verification' },
+            { id: 'listings', label: `${t.tabMyListings} (${myListings.length})` },
+            { id: 'saved', label: `${t.tabSavedBooks} (${savedBooks.length})` },
+            { id: 'reservations', label: `${t.tabReservations} (${reservations.length})` },
+            { id: 'groups', label: `${t.tabMyGroups} (${myGroups.length})` },
+            { id: 'requests', label: `${t.tabMyRequests} (${myRequests.length})` },
+            { id: 'profile', label: t.tabProfileVerification },
           ] as const
         ).map((tItem) => (
           <button
@@ -351,19 +375,19 @@ export function DashboardView({
         ))}
       </div>
 
-      {loading && <p className="text-xs text-[#4B6075]">Refreshing dashboard...</p>}
+      {loading && <p className="text-xs text-[#4B6075]">{t.refreshingDash}</p>}
 
       {tab === 'listings' && (
         <div className="space-y-4">
           {myListings.length === 0 ? (
             <div className="glass-panel rounded-2xl p-8 text-center">
-              <p className="text-sm text-[#4B6075]">You have not posted any books yet.</p>
+              <p className="text-sm text-[#4B6075]">{t.noPostedListings}</p>
               <button
                 type="button"
                 onClick={() => onNavigate('sell')}
                 className="mt-4 rounded-xl bg-[#2B5B84] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#204668]"
               >
-                Sell or Donate a Book
+                {t.sellOrDonateBookBtn}
               </button>
             </div>
           ) : (
@@ -382,13 +406,15 @@ export function DashboardView({
                     <button
                       type="button"
                       onClick={() => onOpenListing(item.id)}
-                      className="font-display text-base font-semibold text-[#1A2B3C] hover:text-[#2B5B84] text-left"
+                      dir="auto"
+                      className="font-display text-base font-semibold text-[#1A2B3C] hover:text-[#2B5B84] text-start"
                     >
                       {item.title}
                     </button>
                     <p className="font-mono text-xs text-[#4B6075] mt-0.5">
-                      {formatPricePkr(item.pricePkr, item.listingType)} · Status:{' '}
-                      <strong className="text-[#8F601A] uppercase">{item.status}</strong> · {item.city}
+                      <span dir="ltr">{formatPricePkr(item.pricePkr, item.listingType, t.freeBadge)}</span> ·{' '}
+                      {t.statusLabel} <strong className="text-[#8F601A] uppercase">{item.status}</strong> ·{' '}
+                      {translateCity(item.city, lang)}
                     </p>
                   </div>
                 </div>
@@ -399,7 +425,7 @@ export function DashboardView({
                       onClick={() => updateListingStatus(item.id, 'sold')}
                       className="rounded-lg bg-[#E6F2EC] border border-[#B5D3C4] px-3 py-1.5 text-xs font-medium text-[#255B41]"
                     >
-                      Mark Sold
+                      {t.markSold}
                     </button>
                   )}
                   {item.status !== 'given' && item.listingType === 'Free/Donate' && (
@@ -408,7 +434,7 @@ export function DashboardView({
                       onClick={() => updateListingStatus(item.id, 'given')}
                       className="rounded-lg bg-[#E6F2EC] border border-[#B5D3C4] px-3 py-1.5 text-xs font-medium text-[#255B41]"
                     >
-                      Mark Given
+                      {t.markGiven}
                     </button>
                   )}
                   {item.status !== 'exchanged' && item.listingType === 'Exchange' && (
@@ -417,7 +443,7 @@ export function DashboardView({
                       onClick={() => updateListingStatus(item.id, 'exchanged')}
                       className="rounded-lg bg-[#E4EDF5] border border-[#BFD2E4] px-3 py-1.5 text-xs font-medium text-[#2B5B84]"
                     >
-                      Mark Exchanged
+                      {t.markExchanged}
                     </button>
                   )}
                   <button
@@ -425,14 +451,14 @@ export function DashboardView({
                     onClick={() => updateListingStatus(item.id, item.status === 'paused' ? 'active' : 'paused')}
                     className="rounded-lg bg-[#F4F6F8] border border-[#D9E2EC] px-3 py-1.5 text-xs font-medium text-[#4B6075] hover:text-[#1A2B3C]"
                   >
-                    {item.status === 'paused' ? 'Resume' : 'Pause'}
+                    {item.status === 'paused' ? t.resume : t.pause}
                   </button>
                   <button
                     type="button"
                     onClick={() => updateListingStatus(item.id, 'deleted')}
                     className="rounded-lg bg-[#FAEDED] border border-[#E5C1C3] px-3 py-1.5 text-xs font-medium text-[#9B3439]"
                   >
-                    Delete
+                    {t.deleteLabel}
                   </button>
                 </div>
               </div>
@@ -444,9 +470,7 @@ export function DashboardView({
       {tab === 'saved' && (
         <div>
           {savedBooks.length === 0 ? (
-            <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">
-              No saved books yet. Tap the bookmark icon on any listing to save it here.
-            </div>
+            <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">{t.noSavedBooks}</div>
           ) : (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {savedBooks.map((b) => (
@@ -458,6 +482,8 @@ export function DashboardView({
                     await onToggleSave(id);
                     await loadDashboard();
                   }}
+                  freeLabel={t.freeBadge}
+                  lang={lang}
                 />
               ))}
             </div>
@@ -468,9 +494,7 @@ export function DashboardView({
       {tab === 'reservations' && (
         <div className="space-y-4">
           {reservations.length === 0 ? (
-            <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">
-              No free book reservations yet.
-            </div>
+            <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">{t.noReservations}</div>
           ) : (
             reservations.map((r) => {
               const amSeller = r.seller_id === user.id;
@@ -480,11 +504,24 @@ export function DashboardView({
                   className="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-[#1A2B3C]">{r.listing_title}</p>
-                    <p className="text-xs text-[#4B6075] mt-1">
-                      {amSeller ? `Requested by ${r.buyer_name}` : `Donor: ${r.seller_name}`} · Meetup: {r.meetup_spot}
+                    <p className="text-sm font-semibold text-[#1A2B3C]" dir="auto">
+                      {r.listing_title}
                     </p>
-                    <p className="font-mono text-xs text-[#8F601A] mt-1 uppercase font-semibold">Status: {r.status}</p>
+                    <p className="text-xs text-[#4B6075] mt-1">
+                      {amSeller ? (
+                        <>
+                          {t.requestedByPrefix} <span dir="auto">{r.buyer_name}</span>
+                        </>
+                      ) : (
+                        <>
+                          {t.donorPrefix} <span dir="auto">{r.seller_name}</span>
+                        </>
+                      )}{' '}
+                      · {t.meetupPrefix} <span dir="auto">{r.meetup_spot}</span>
+                    </p>
+                    <p className="font-mono text-xs text-[#8F601A] mt-1 uppercase font-semibold">
+                      {t.statusLabel} {r.status}
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {amSeller && r.status === 'pending' && (
@@ -494,14 +531,14 @@ export function DashboardView({
                           onClick={() => handleReservationAction(r.id, 'approve')}
                           className="rounded-lg bg-[#2E6B4E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#255940]"
                         >
-                          Approve
+                          {t.approve}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleReservationAction(r.id, 'decline')}
                           className="rounded-lg bg-[#FAEDED] border border-[#E5C1C3] px-3 py-1.5 text-xs text-[#9B3439]"
                         >
-                          Decline
+                          {t.decline}
                         </button>
                       </>
                     )}
@@ -511,7 +548,7 @@ export function DashboardView({
                         onClick={() => handleReservationAction(r.id, 'given')}
                         className="rounded-lg bg-[#2B5B84] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#204668]"
                       >
-                        Mark Given
+                        {t.markGiven}
                       </button>
                     )}
                     {!amSeller && (r.status === 'pending' || r.status === 'approved') && (
@@ -520,7 +557,7 @@ export function DashboardView({
                         onClick={() => handleReservationAction(r.id, 'cancel')}
                         className="rounded-lg bg-[#F4F6F8] border border-[#D9E2EC] px-3 py-1.5 text-xs text-[#4B6075]"
                       >
-                        Cancel Reservation
+                        {t.cancelReservation}
                       </button>
                     )}
                   </div>
@@ -535,14 +572,16 @@ export function DashboardView({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {myGroups.length === 0 ? (
             <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075] col-span-full">
-              You have not joined any Campus Groups yet.
+              {t.noJoinedGroups}
             </div>
           ) : (
             myGroups.map((g) => (
               <div key={g.id} className="glass-panel rounded-2xl p-5 flex items-center justify-between gap-3">
                 <div>
-                  <p className="font-display text-base font-semibold text-[#1A2B3C]">{g.name}</p>
-                  <p className="text-xs text-[#4B6075] mt-0.5">
+                  <p className="font-display text-base font-semibold text-[#1A2B3C]" dir="auto">
+                    {g.name}
+                  </p>
+                  <p className="text-xs text-[#4B6075] mt-0.5" dir="auto">
                     {g.institution_name} · {g.member_role} ({g.member_status})
                   </p>
                 </div>
@@ -551,7 +590,7 @@ export function DashboardView({
                   onClick={() => onOpenGroup(g.id)}
                   className="rounded-xl bg-[#F4F6F8] border border-[#CBD6E2] px-3.5 py-2 text-xs font-semibold text-[#1A2B3C] hover:bg-[#E4EDF5]"
                 >
-                  Open
+                  {t.open}
                 </button>
               </div>
             ))
@@ -562,15 +601,15 @@ export function DashboardView({
       {tab === 'requests' && (
         <div className="space-y-3">
           {myRequests.length === 0 ? (
-            <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">
-              You have not posted any book requests yet.
-            </div>
+            <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">{t.noMyRequests}</div>
           ) : (
             myRequests.map((r) => (
               <div key={r.id} className="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-[#1A2B3C]">{r.book_name}</p>
-                  <p className="text-xs text-[#4B6075]">
+                  <p className="text-sm font-semibold text-[#1A2B3C]" dir="auto">
+                    {r.book_name}
+                  </p>
+                  <p className="text-xs text-[#4B6075]" dir="auto">
                     {r.subject} · {r.course_info} · {r.status}
                   </p>
                 </div>
@@ -584,37 +623,48 @@ export function DashboardView({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Edit Profile */}
           <form onSubmit={handleSaveProfile} className="glass-panel rounded-2xl p-6 space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#1A2B3C]">Profile Settings</h2>
+            <h2 className="font-display text-lg font-bold text-[#1A2B3C]">{t.profileSettingsTitle}</h2>
             <div>
-              <label className="block text-xs text-[#4B6075] mb-1">Full Name</label>
+              <label htmlFor="dash-full-name" className="block text-xs text-[#4B6075] mb-1">
+                {t.fullNameLabel}
+              </label>
               <input
+                id="dash-full-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                dir="auto"
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-[#4B6075] mb-1">City</label>
+                <label htmlFor="dash-city" className="block text-xs text-[#4B6075] mb-1">
+                  {t.cityLabel}
+                </label>
                 <select
+                  id="dash-city"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   className="glass-input w-full rounded-xl px-3 py-2.5 text-sm min-h-[42px]"
                 >
                   {allCities.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {translateCity(c, lang)}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#4B6075] mb-1">Area / Colony</label>
+                <label htmlFor="dash-area" className="block text-xs text-[#4B6075] mb-1">
+                  {t.areaColonyLabel}
+                </label>
                 <input
+                  id="dash-area"
                   type="text"
                   value={area}
                   onChange={(e) => setArea(e.target.value)}
+                  dir="auto"
                   className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
                 />
               </div>
@@ -624,37 +674,42 @@ export function DashboardView({
               disabled={savingProfile}
               className="rounded-xl bg-[#2B5B84] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#204668]"
             >
-              {savingProfile ? 'Saving...' : 'Save Profile'}
+              {savingProfile ? t.saving : t.saveProfile}
             </button>
 
             {/* OTP Verification Status */}
             <div className="border-t border-[#D9E2EC] pt-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#1A2B3C]">Contact OTP Status</span>
+                <span className="text-xs font-semibold text-[#1A2B3C]">{t.contactOtpStatus}</span>
                 {user.otp_verified ? (
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#255B41]">
                     <IconCircleCheck className="h-3.5 w-3.5" stroke={1.85} />
-                    Verified
+                    {t.verified}
                   </span>
                 ) : (
-                  <span className="text-xs font-medium text-[#8F601A]">Pending OTP verification</span>
+                  <span className="text-xs font-medium text-[#8F601A]">{t.pendingOtpVerification}</span>
                 )}
               </div>
               {!user.otp_verified && (
                 <div className="space-y-2.5">
-                  <p className="text-xs text-[#4B6075]">Enter the 6-digit code sent to your phone/email.</p>
+                  <p className="text-xs text-[#4B6075]">{t.enterOtpPrompt}</p>
                   <form onSubmit={handleVerifyOtp} className="flex gap-2">
                     <input
                       type="text"
+                      aria-label={t.enterOtpPrompt}
                       inputMode="numeric"
                       maxLength={6}
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                      placeholder="6-digit code"
+                      placeholder={t.sixDigitPlaceholder}
+                      dir="ltr"
                       className="glass-input flex-1 rounded-xl px-3 py-2 text-sm font-mono min-h-[40px]"
                     />
-                    <button type="submit" className="rounded-xl bg-[#2B5B84] px-4 py-2 text-xs font-semibold text-white hover:bg-[#204668]">
-                      Verify
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-[#2B5B84] px-4 py-2 text-xs font-semibold text-white hover:bg-[#204668]"
+                    >
+                      {t.verifyBtn}
                     </button>
                   </form>
                   <button
@@ -663,7 +718,7 @@ export function DashboardView({
                     onClick={handleRequestOtp}
                     className="text-xs font-medium text-[#2B5B84] hover:underline disabled:text-[#6B7E91]"
                   >
-                    {otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : 'Send verification code'}
+                    {otpCooldown > 0 ? `${t.resendCodeIn} ${otpCooldown}s` : t.sendVerificationCode}
                   </button>
                 </div>
               )}
@@ -672,34 +727,36 @@ export function DashboardView({
 
           {/* Campus / Teacher Verification + Privacy & Deletion */}
           <div className="glass-panel rounded-2xl p-6 space-y-5">
-            <h2 className="font-display text-lg font-bold text-[#1A2B3C]">Campus & Teacher Verification</h2>
+            <h2 className="font-display text-lg font-bold text-[#1A2B3C]">{t.campusVerificationTitle}</h2>
             <div className="flex gap-2">
               {(['student', 'teacher'] as const).map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setRoleRequested(r)}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold capitalize ${
+                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
                     roleRequested === r
                       ? 'bg-[#2B5B84] text-white'
                       : 'bg-[#F4F6F8] border border-[#D9E2EC] text-[#4B6075]'
                   }`}
                 >
-                  Verify as {r}
+                  {t.verifyAsPrefix} {r === 'student' ? t.studentWord : t.teacherWord}
                 </button>
               ))}
             </div>
 
             <form onSubmit={handleEduVerify} className="space-y-2.5">
-              <label className="block text-xs text-[#4B6075]">
-                Option 1: Official Institution Email (@gcuf.edu.pk, @uet.edu.pk, @nust.edu.pk, etc.)
+              <label htmlFor="dash-edu-email" className="block text-xs text-[#4B6075]">
+                {t.option1EduLabel}
               </label>
               <div className="flex gap-2">
                 <input
+                  id="dash-edu-email"
                   type="email"
                   value={eduEmail}
                   onChange={(e) => setEduEmail(e.target.value)}
                   placeholder="you@gcuf.edu.pk"
+                  dir="ltr"
                   className="glass-input flex-1 rounded-xl px-3.5 py-2 text-sm min-h-[40px]"
                 />
                 <button
@@ -707,25 +764,27 @@ export function DashboardView({
                   disabled={verifying}
                   className="rounded-xl bg-[#2B5B84] px-4 py-2 text-xs font-semibold text-white hover:bg-[#204668]"
                 >
-                  Verify
+                  {t.verifyBtn}
                 </button>
               </div>
             </form>
 
             <div className="space-y-2.5 border-t border-[#D9E2EC] pt-4">
-              <label className="block text-xs text-[#4B6075]">
-                Option 2: Encrypted Student/Teacher ID Upload (Private admin review; deleted after decision)
+              <label htmlFor="dash-inst-name" className="block text-xs text-[#4B6075]">
+                {t.option2IdLabel}
               </label>
               <input
+                id="dash-inst-name"
                 type="text"
                 value={instName}
                 onChange={(e) => setInstName(e.target.value)}
-                placeholder="Your school, college, or university name"
+                placeholder={t.instInputPlaceholder}
+                dir="auto"
                 className="glass-input w-full rounded-xl px-3.5 py-2 text-sm min-h-[40px]"
               />
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#CBD6E2] bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5] min-h-[42px]">
                 <IconUpload className="h-4 w-4 text-[#2B5B84]" stroke={1.75} />
-                <span>Upload ID Photo (JPG/PNG/WebP)</span>
+                <span>{t.uploadIdPhoto}</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -734,7 +793,7 @@ export function DashboardView({
                 />
               </label>
               {myVerifications.map((v) => (
-                <p key={v.id} className="text-xs text-[#4B6075]">
+                <p key={v.id} className="text-xs text-[#4B6075]" dir="auto">
                   {v.institution_name} ({v.role_requested}) — <strong className="text-[#8F601A]">{v.status}</strong>
                 </p>
               ))}
@@ -742,12 +801,16 @@ export function DashboardView({
 
             {blockedUsers.length > 0 && (
               <div className="border-t border-[#D9E2EC] pt-4 space-y-2">
-                <h3 className="text-xs font-semibold text-[#1A2B3C]">Blocked Accounts</h3>
+                <h3 className="text-xs font-semibold text-[#1A2B3C]">{t.blockedAccountsTitle}</h3>
                 {blockedUsers.map((b) => (
                   <div key={b.blocked_id} className="flex items-center justify-between text-xs text-[#4B6075]">
-                    <span>{b.name}</span>
-                    <button type="button" onClick={() => handleUnblock(b.blocked_id)} className="text-[#2B5B84] font-medium hover:underline">
-                      Unblock
+                    <span dir="auto">{b.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleUnblock(b.blocked_id)}
+                      className="text-[#2B5B84] font-medium hover:underline"
+                    >
+                      {t.unblock}
                     </button>
                   </div>
                 ))}
@@ -756,7 +819,7 @@ export function DashboardView({
 
             <div className="border-t border-[#D9E2EC] pt-4 flex flex-wrap items-center justify-between gap-3">
               <button type="button" onClick={onOpenPrivacy} className="text-xs font-medium text-[#2B5B84] underline">
-                Privacy Policy & Retention Rules
+                {t.privacyPolicyLink}
               </button>
               <button
                 type="button"
@@ -764,7 +827,7 @@ export function DashboardView({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5C1C3] bg-[#FAEDED] px-3.5 py-2 text-xs font-semibold text-[#9B3439] hover:bg-[#F3D8DA]"
               >
                 <IconTrash className="h-3.5 w-3.5" stroke={1.75} />
-                <span>Delete My Account & Data</span>
+                <span>{t.deleteAccountBtn}</span>
               </button>
             </div>
           </div>

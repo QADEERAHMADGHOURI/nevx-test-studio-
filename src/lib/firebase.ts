@@ -4,7 +4,7 @@ import {
   deleteDoc,
   doc,
   getDocFromServer,
-  getFirestore,
+  initializeFirestore,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -14,7 +14,11 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  { experimentalAutoDetectLongPolling: true },
+  firebaseConfig.firestoreDatabaseId,
+);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 

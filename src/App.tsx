@@ -15,7 +15,13 @@ import { PrivacySafetyModal } from './components/PrivacySafetyModal';
 import { SellBookView } from './components/SellBookView';
 import { apiFetch, ApiError, setMemoryCsrfToken } from './lib/api';
 import { auth, syncSavedBookmarkToFirestore } from './lib/firebase';
-import { TRANSLATIONS, type LanguageCode } from './lib/pakistanData';
+import { TRANSLATIONS, translateApiError, type LanguageCode } from './lib/pakistanData';
+import {
+  DEFAULT_ROUTE_STATE,
+  buildUrlFromRoute,
+  parseLocationToRoute,
+  type RouteState,
+} from './lib/routing';
 import type { BookListing, BookRequest, CampusGroup, PageView, UserProfile } from './types/marketplace';
 
 interface ToastState {
@@ -24,8 +30,14 @@ interface ToastState {
   tone: 'success' | 'error';
 }
 
+function getInitialRoute(): RouteState {
+  if (typeof window === 'undefined') return DEFAULT_ROUTE_STATE;
+  return parseLocationToRoute(window.location.pathname, window.location.search);
+}
+
 export default function App() {
-  const [page, setPage] = useState<PageView>('home');
+  const [initialRoute] = useState<RouteState>(getInitialRoute);
+  const [page, setPage] = useState<PageView>(initialRoute.page);
   const [lang, setLang] = useState<LanguageCode>('en');
   const [user, setUser] = useState<UserProfile | null>(null);
   const [adminClaimAvailable, setAdminClaimAvailable] = useState(false);
@@ -36,11 +48,13 @@ export default function App() {
   const [loadingPublic, setLoadingPublic] = useState(true);
   const [publicError, setPublicError] = useState<string | null>(null);
 
-  const [selectedListingId, setSelectedListingId] = useState<string>('');
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-  const [browseInitQuery, setBrowseInitQuery] = useState('');
-  const [browseInitCategory, setBrowseInitCategory] = useState('');
-  const [browseInitCity, setBrowseInitCity] = useState('');
+  const [selectedListingId, setSelectedListingId] = useState<string>(initialRoute.selectedListingId);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialRoute.selectedGroupId);
+  const [browseInitQuery, setBrowseInitQuery] = useState(initialRoute.browseQuery);
+  const [browseInitCategory, setBrowseInitCategory] = useState(initialRoute.browseCategory);
+  const [browseInitCity, setBrowseInitCity] = useState(initialRoute.browseCity);
+  const [openRequestForm, setOpenRequestForm] = useState(Boolean(initialRoute.openRequestForm));
+  const [pendingRequestAfterAuth, setPendingRequestAfterAuth] = useState(false);
   const [chatPartner, setChatPartner] = useState<{
     id: string;
     name: string;
@@ -59,6 +73,67 @@ export default function App() {
       setToast((prev) => (prev?.id === id ? null : prev));
     }, 4500);
   }, []);
+
+  const applyRouteState = useCallback((route: RouteState) => {
+    setPage(route.page);
+    setSelectedListingId(route.selectedListingId);
+    setSelectedGroupId(route.selectedGroupId);
+    setBrowseInitQuery(route.browseQuery);
+    setBrowseInitCategory(route.browseCategory);
+    setBrowseInitCity(route.browseCity);
+    setOpenRequestForm(Boolean(route.openRequestForm));
+  }, []);
+
+  const commitRoute = useCallback(
+    (nextRoute: RouteState, replace = false) => {
+      applyRouteState(nextRoute);
+      if (typeof window !== 'undefined') {
+        const nextUrl = buildUrlFromRoute(nextRoute);
+        const currentUrl = `${window.location.pathname}${window.location.search}`;
+        if (nextUrl !== currentUrl) {
+          if (replace) {
+            window.history.replaceState(null, '', nextUrl);
+          } else {
+            window.history.pushState(null, '', nextUrl);
+          }
+        }
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      }
+    },
+    [applyRouteState],
+  );
+
+  const handleBrowseUrlSync = useCallback((filters: { q: string; category: string; city: string }) => {
+    if (typeof window === 'undefined') return;
+    const nextUrl = buildUrlFromRoute({
+      ...DEFAULT_ROUTE_STATE,
+      page: 'buy',
+      browseQuery: filters.q,
+      browseCategory: filters.category,
+      browseCity: filters.city,
+    });
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const parsed = parseLocationToRoute(window.location.pathname, window.location.search);
+      applyRouteState(parsed);
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [applyRouteState]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [page, selectedListingId, selectedGroupId, browseInitQuery, browseInitCategory, browseInitCity]);
 
   const refreshAuth = useCallback(async () => {
     try {
@@ -95,10 +170,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      await refreshAuth();
-      await refreshPublicData();
-    })();
+    void Promise.all([refreshAuth(), refreshPublicData()]);
   }, [refreshAuth, refreshPublicData]);
 
   useEffect(() => {
@@ -106,24 +178,37 @@ export default function App() {
     document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
   }, [lang]);
 
-  const navigate = (nextPage: PageView) => {
-    if (nextPage !== 'buy') {
-      setBrowseInitQuery('');
-      setBrowseInitCategory('');
-      setBrowseInitCity('');
-    }
-    if (nextPage !== 'groups') {
-      setSelectedGroupId(null);
-    }
-    setPage(nextPage);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const navigate = useCallback(
+    (nextPage: PageView) => {
+      commitRoute({
+        ...DEFAULT_ROUTE_STATE,
+        page: nextPage,
+      });
+    },
+    [commitRoute],
+  );
 
-  const handleOpenListing = (id: string) => {
-    setSelectedListingId(id);
-    setPage('detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleOpenListing = useCallback(
+    (id: string) => {
+      commitRoute({
+        ...DEFAULT_ROUTE_STATE,
+        page: 'detail',
+        selectedListingId: id,
+      });
+    },
+    [commitRoute],
+  );
+
+  const handleOpenGroup = useCallback(
+    (id: string | null) => {
+      commitRoute({
+        ...DEFAULT_ROUTE_STATE,
+        page: 'groups',
+        selectedGroupId: id,
+      });
+    },
+    [commitRoute],
+  );
 
   const handleToggleSave = async (id: string) => {
     if (!user) {
@@ -141,9 +226,25 @@ export default function App() {
         city: target?.city ?? 'Faisalabad',
         saved: res.saved,
       });
-      showToast(res.saved ? 'Saved to your Saved Books list.' : 'Removed from Saved Books.', 'success');
+      showToast(
+        res.saved
+          ? lang === 'ur'
+            ? 'آپ کی محفوظ کتابوں میں شامل کر دیا گیا۔'
+            : 'Saved to your Saved Books list.'
+          : lang === 'ur'
+            ? 'محفوظ کتابوں سے ہٹا دیا گیا۔'
+            : 'Removed from Saved Books.',
+        'success',
+      );
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Unable to update saved book.', 'error');
+      showToast(
+        err instanceof ApiError
+          ? translateApiError(err.message, lang)
+          : lang === 'ur'
+            ? 'محفوظ کتاب اپ ڈیٹ نہیں ہو سکی۔'
+            : 'Unable to update saved book.',
+        'error',
+      );
     }
   };
 
@@ -157,9 +258,9 @@ export default function App() {
       await refreshAuth();
       await refreshPublicData();
       navigate('home');
-      showToast('Signed out safely.', 'success');
+      showToast(lang === 'ur' ? 'محفوظ طریقے سے سائن آؤٹ ہو گیا۔' : 'Signed out safely.', 'success');
     } catch {
-      showToast('Could not complete sign out.', 'error');
+      showToast(lang === 'ur' ? 'سائن آؤٹ مکمل نہیں ہو سکا۔' : 'Could not complete sign out.', 'error');
     }
   };
 
@@ -186,30 +287,44 @@ export default function App() {
               groups={groups}
               requests={requests}
               loading={loadingPublic}
-              onSearch={(q) => {
-                setBrowseInitQuery(q);
-                setBrowseInitCategory('');
-                setBrowseInitCity('');
-                setPage('buy');
-              }}
-              onSelectCategory={(cat) => {
-                setBrowseInitCategory(cat);
-                setBrowseInitQuery('');
-                setBrowseInitCity('');
-                setPage('buy');
-              }}
-              onSelectCity={(city) => {
-                setBrowseInitCity(city);
-                setBrowseInitQuery('');
-                setBrowseInitCategory('');
-                setPage('buy');
-              }}
+              error={publicError}
+              onRetry={refreshPublicData}
+              onSearch={(q) =>
+                commitRoute({
+                  ...DEFAULT_ROUTE_STATE,
+                  page: 'buy',
+                  browseQuery: q,
+                })
+              }
+              onSelectCategory={(cat) =>
+                commitRoute({
+                  ...DEFAULT_ROUTE_STATE,
+                  page: 'buy',
+                  browseCategory: cat,
+                })
+              }
+              onSelectCity={(city) =>
+                commitRoute({
+                  ...DEFAULT_ROUTE_STATE,
+                  page: 'buy',
+                  browseCity: city,
+                })
+              }
               onNavigate={navigate}
-              onOpenListing={handleOpenListing}
-              onOpenGroup={(id) => {
-                setSelectedGroupId(id);
-                setPage('groups');
+              onPostRequest={() => {
+                if (user) {
+                  commitRoute({
+                    ...DEFAULT_ROUTE_STATE,
+                    page: 'requests',
+                    openRequestForm: true,
+                  });
+                } else {
+                  setPendingRequestAfterAuth(true);
+                  setAuthOpen(true);
+                }
               }}
+              onOpenListing={handleOpenListing}
+              onOpenGroup={(id) => handleOpenGroup(id)}
               onToggleSave={handleToggleSave}
             />
           )}
@@ -226,6 +341,7 @@ export default function App() {
               initialQuery={browseInitQuery}
               initialCategory={browseInitCategory}
               initialCity={browseInitCity}
+              onUrlSync={handleBrowseUrlSync}
               onOpenListing={handleOpenListing}
               onToggleSave={handleToggleSave}
               onRetry={refreshPublicData}
@@ -235,6 +351,7 @@ export default function App() {
 
           {page === 'sell' && (
             <SellBookView
+              lang={lang}
               user={user}
               groups={groups}
               onOpenAuth={() => setAuthOpen(true)}
@@ -256,7 +373,7 @@ export default function App() {
               onOpenAuth={() => setAuthOpen(true)}
               onStartChat={(sellerId, sellerName, listingId) => {
                 setChatPartner({ id: sellerId, name: sellerName, listingId });
-                setPage('messages');
+                commitRoute({ ...DEFAULT_ROUTE_STATE, page: 'messages' });
               }}
               onToggleSave={handleToggleSave}
               onToast={showToast}
@@ -265,10 +382,14 @@ export default function App() {
 
           {page === 'groups' && (
             <CampusGroupsView
+              lang={lang}
               user={user}
               groups={groups}
+              loading={loadingPublic}
+              error={publicError}
+              onRetry={refreshPublicData}
               selectedGroupId={selectedGroupId}
-              onSelectGroup={setSelectedGroupId}
+              onSelectGroup={handleOpenGroup}
               onRefreshGroups={refreshPublicData}
               onOpenListing={handleOpenListing}
               onToggleSave={handleToggleSave}
@@ -280,14 +401,18 @@ export default function App() {
 
           {page === 'requests' && (
             <BookRequestsView
+              lang={lang}
               user={user}
               requests={requests}
               groups={groups}
+              loading={loadingPublic}
+              error={publicError}
+              initialOpenForm={openRequestForm}
               onRefresh={refreshPublicData}
               onOpenAuth={() => setAuthOpen(true)}
               onStartChat={(userId, userName, requestId) => {
                 setChatPartner({ id: userId, name: userName, requestId });
-                setPage('messages');
+                commitRoute({ ...DEFAULT_ROUTE_STATE, page: 'messages' });
               }}
               onToast={showToast}
             />
@@ -305,6 +430,7 @@ export default function App() {
 
           {(page === 'dashboard' || page === 'saved') && (
             <DashboardView
+              lang={lang}
               user={user}
               initialTab={page === 'saved' ? 'saved' : 'listings'}
               onOpenAuth={() => setAuthOpen(true)}
@@ -312,10 +438,7 @@ export default function App() {
               onOpenListing={handleOpenListing}
               onToggleSave={handleToggleSave}
               onNavigate={navigate}
-              onOpenGroup={(id) => {
-                setSelectedGroupId(id);
-                setPage('groups');
-              }}
+              onOpenGroup={(id) => handleOpenGroup(id)}
               onOpenPrivacy={() => setPrivacyOpen(true)}
               onLogout={handleLogout}
               onToast={showToast}
@@ -328,21 +451,31 @@ export default function App() {
         </main>
 
         {/* Quiet Editorial Footer */}
-        <footer className="border-t border-[#D9E2EC] bg-[#EEF2F6] pb-20 lg:pb-8">
+        <footer className="border-t border-[#D9E2EC] bg-[#EEF2F6] pb-20 md:pb-8">
           <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
             <div>
-              <p className="font-display text-base font-bold text-[#1A2B3C]">{t.brand}</p>
+              <p className="font-display text-base font-bold text-[#1A2B3C]" dir="ltr">
+                {t.brand}
+              </p>
               <p className="mt-1 text-xs text-[#4B6075]">{t.safetyMessage}</p>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs text-[#4B6075]">
               <button type="button" onClick={() => navigate('saved')} className="hover:text-[#1A2B3C] transition-colors">
                 {t.navSaved}
               </button>
-              <button type="button" onClick={() => navigate('dashboard')} className="hover:text-[#1A2B3C] transition-colors">
+              <button
+                type="button"
+                onClick={() => navigate('dashboard')}
+                className="hover:text-[#1A2B3C] transition-colors"
+              >
                 {t.navProfile}
               </button>
-              <button type="button" onClick={() => setPrivacyOpen(true)} className="hover:text-[#1A2B3C] transition-colors">
-                Privacy & Safety
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(true)}
+                className="hover:text-[#1A2B3C] transition-colors"
+              >
+                {t.privacyAndSafety}
               </button>
               <button
                 type="button"
@@ -357,7 +490,7 @@ export default function App() {
                   onClick={() => (user?.role === 'admin' ? navigate('admin') : setAuthOpen(true))}
                   className="font-medium text-[#2B5B84] hover:text-[#1A2B3C] transition-colors"
                 >
-                  {user?.role === 'admin' ? 'Admin Console' : 'Admin Setup'}
+                  {user?.role === 'admin' ? t.adminConsole : t.adminSetup}
                 </button>
               )}
             </div>
@@ -367,16 +500,28 @@ export default function App() {
         {/* Modals & Toast */}
         <AuthModal
           open={authOpen}
+          lang={lang}
           adminClaimAvailable={adminClaimAvailable}
-          onClose={() => setAuthOpen(false)}
-          onSuccess={async () => {
+          onClose={() => {
+            setAuthOpen(false);
+            setPendingRequestAfterAuth(false);
+          }}
+          onSuccess={async (loggedInUser) => {
             await refreshAuth();
             await refreshPublicData();
+            if (pendingRequestAfterAuth && loggedInUser) {
+              setPendingRequestAfterAuth(false);
+              commitRoute({
+                ...DEFAULT_ROUTE_STATE,
+                page: 'requests',
+                openRequestForm: true,
+              });
+            }
           }}
           onToast={showToast}
         />
 
-        <PrivacySafetyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+        <PrivacySafetyModal open={privacyOpen} lang={lang} onClose={() => setPrivacyOpen(false)} />
 
         <AnimatePresence>
           {toast && (
@@ -387,7 +532,8 @@ export default function App() {
               exit={{ opacity: 0, y: 12 }}
               role="status"
               aria-live="polite"
-              className={`fixed bottom-20 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 max-w-md rounded-2xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-lg ${
+              dir="auto"
+              className={`fixed bottom-20 end-4 start-4 sm:start-auto sm:bottom-6 sm:end-6 z-50 max-w-md rounded-2xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-lg ${
                 toast.tone === 'error'
                   ? 'border-[#E5C1C3] bg-[#FAEDED] text-[#9B3439]'
                   : 'border-[#B5D3C4] bg-[#E6F2EC] text-[#255B41]'

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
+  IconAlertCircle,
+  IconAlertTriangle,
   IconArrowRight,
   IconBook2,
   IconBooks,
@@ -10,9 +12,9 @@ import {
   IconLock,
   IconMapPin,
   IconNotebook,
+  IconRefresh,
   IconSchool,
   IconSearch,
-  IconAlertTriangle,
   IconShieldCheck,
   IconStethoscope,
   IconUsers,
@@ -23,6 +25,10 @@ import {
   GENERATED_IMAGES,
   POPULAR_CITIES,
   TRANSLATIONS,
+  translateApiError,
+  translateCategory,
+  translateCity,
+  translateCondition,
   type LanguageCode,
 } from '../lib/pakistanData';
 import type { BookListing, BookRequest, CampusGroup, PageView } from '../types/marketplace';
@@ -34,10 +40,13 @@ interface HomeViewProps {
   groups: CampusGroup[];
   requests: BookRequest[];
   loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   onSearch: (query: string) => void;
   onSelectCategory: (category: string) => void;
   onSelectCity: (city: string) => void;
   onNavigate: (page: PageView) => void;
+  onPostRequest: () => void;
   onOpenListing: (id: string) => void;
   onOpenGroup: (id: string) => void;
   onToggleSave: (id: string) => void;
@@ -55,24 +64,124 @@ const CATEGORY_ICONS = [
 
 function ReadingLampScene({
   lit,
+  interactive = true,
+  lang,
   featuredListing,
   gcufGroup,
   freeListing,
   onOpenListing,
   onOpenGroup,
+  onNavigateBuy,
+  onNavigateGroups,
   onNavigateFree,
 }: {
   lit: boolean;
+  interactive?: boolean;
+  lang: LanguageCode;
   featuredListing?: BookListing;
   gcufGroup?: CampusGroup;
   freeListing?: BookListing;
   onOpenListing: (id: string) => void;
   onOpenGroup: (id: string) => void;
+  onNavigateBuy: () => void;
+  onNavigateGroups: () => void;
   onNavigateFree: () => void;
 }) {
+  const t = TRANSLATIONS[lang];
   const featuredTitle = featuredListing?.title || 'Data Structures & Algorithms in C++';
   const featuredPrice = featuredListing ? `PKR ${featuredListing.pricePkr}` : 'PKR 850';
-  const featuredLocation = featuredListing ? `${featuredListing.city} · ${featuredListing.area}` : 'Faisalabad · GCUF';
+  const featuredLocation = featuredListing
+    ? `${translateCity(featuredListing.city, lang)} · ${featuredListing.area}`
+    : `${translateCity('Faisalabad', lang)} · GCUF`;
+
+  const featuredContent = (
+    <div className="flex items-center gap-3.5">
+      <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl border border-[#D9E2EC] bg-[#EAF0F5]">
+        <img
+          src={featuredListing?.photos?.[0] || GENERATED_IMAGES.bookAlgorithms}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={`h-full w-full object-cover ${lit ? 'brightness-100' : 'brightness-90 opacity-75'}`}
+        />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className={`font-mono text-[11px] truncate ${lit ? 'text-[#2B5B84] font-medium' : 'text-[#5A7188]'}`}>
+          {featuredLocation}
+        </p>
+        <p dir="auto" className="mt-1 font-display text-sm sm:text-base font-bold text-[#1A2B3C] line-clamp-2">
+          {featuredTitle}
+        </p>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span
+            dir="ltr"
+            className={`font-mono tabular-nums text-sm font-bold ${
+              lit ? 'text-[#1A2B3C]' : 'text-[#4B6075]'
+            }`}
+          >
+            {featuredPrice}
+          </span>
+          <span className={`font-mono text-[11px] ${lit ? 'text-[#2B5B84]' : 'text-[#5A7188]'}`}>
+            {translateCondition(featuredListing?.condition || 'Like New', lang)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const featuredClass = `w-full rounded-2xl border p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B84] ${
+    lit
+      ? 'border-[#B8CCE0] bg-white shadow-[0_10px_28px_rgba(26,43,60,0.09)]'
+      : 'border-[#C8D5E2] bg-[#ECF2F8]/90 opacity-75 hover:opacity-100'
+  }`;
+
+  const groupContent = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`font-mono text-[10px] uppercase tracking-wider font-semibold ${
+            lit ? 'text-[#2B5B84]' : 'text-[#5A7188]'
+          }`}
+        >
+          {t.campusGroupTag}
+        </span>
+        <IconMapPin className={`h-3.5 w-3.5 ${lit ? 'text-[#2B5B84]' : 'text-[#5A7188]'}`} stroke={1.75} />
+      </div>
+      <p dir="auto" className="mt-0.5 text-xs font-semibold text-[#1A2B3C] truncate">
+        {gcufGroup?.name || 'GCUF Book Exchange'}
+      </p>
+      <p className="font-mono text-[11px] text-[#4B6075] truncate">
+        {translateCity(gcufGroup?.city || 'Faisalabad', lang)} · {t.verifiedPeers}
+      </p>
+    </>
+  );
+
+  const groupClass = `rounded-xl border px-3.5 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B84] ${
+    lit
+      ? 'border-[#B8CCE0] bg-[#F3F8FC] shadow-xs'
+      : 'border-[#C8D5E2] bg-[#E8EFF6]/85 opacity-75 hover:opacity-100'
+  }`;
+
+  const freeContent = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-block rounded-md bg-[#2E6B4E] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+          {t.freeBadge}
+        </span>
+        <span dir="ltr" className="font-mono text-[11px] text-[#255B41] font-semibold">
+          PKR 0
+        </span>
+      </div>
+      <p dir="auto" className="mt-1 text-xs font-semibold text-[#1A2B3C] truncate">
+        {freeListing?.title || 'Calculus & Analytical Geometry'}
+      </p>
+    </>
+  );
+
+  const freeClass = `rounded-xl border px-3.5 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B5B84] ${
+    lit
+      ? 'border-[#B5D3C4] bg-[#E6F2EC] shadow-xs'
+      : 'border-[#C8D5E2] bg-[#E8EFF6]/85 opacity-75 hover:opacity-100'
+  }`;
 
   return (
     <div
@@ -110,22 +219,22 @@ function ReadingLampScene({
             {
               img: GENERATED_IMAGES.bookAlgorithms,
               spine: 'BSCS · Ch 4',
-              tag: 'University Books',
+              tag: translateCategory('University Books', lang),
             },
             {
               img: GENERATED_IMAGES.bookPhysics,
               spine: 'FSc Part II',
-              tag: 'College Books',
+              tag: translateCategory('College Books', lang),
             },
             {
               img: GENERATED_IMAGES.bookMdcat,
               spine: 'MDCAT Prep',
-              tag: 'Entry Test',
+              tag: translateCategory('Entry Test Books', lang),
             },
             {
               img: GENERATED_IMAGES.bookLiterature,
               spine: 'Urdu Adab',
-              tag: 'Novels',
+              tag: translateCategory('Novels', lang),
             },
           ].map((shelfBook) => (
             <div
@@ -146,7 +255,10 @@ function ReadingLampScene({
                 <div className="absolute inset-0 bg-gradient-to-t from-[#1A2B3C]/25 via-transparent to-transparent" />
               </div>
               <div className="px-2 py-1.5">
-                <p className={`font-mono text-[10px] truncate ${lit ? 'text-[#2B5B84] font-semibold' : 'text-[#5A7188]'}`}>
+                <p
+                  dir="ltr"
+                  className={`font-mono text-[10px] truncate ${lit ? 'text-[#2B5B84] font-semibold' : 'text-[#5A7188]'}`}
+                >
                   {shelfBook.spine}
                 </p>
                 <p className={`text-[11px] font-medium truncate ${lit ? 'text-[#1A2B3C]' : 'text-[#4B6075]'}`}>
@@ -159,103 +271,84 @@ function ReadingLampScene({
 
         {/* Layer 3 & 4: Illuminated Featured Stack + Partially Revealed Marketplace Slips */}
         <div className="my-auto grid grid-cols-1 gap-4 py-4 sm:grid-cols-12 sm:items-end">
-          {/* Featured Book Card resting under natural light */}
+          {/* Featured Book Card */}
           <div className="sm:col-span-7">
-            <button
-              type="button"
-              onClick={() => featuredListing && onOpenListing(featuredListing.id)}
-              className={`w-full rounded-2xl border p-4 text-left transition-colors ${
-                lit
-                  ? 'border-[#B8CCE0] bg-white shadow-[0_10px_28px_rgba(26,43,60,0.09)]'
-                  : 'border-[#C8D5E2] bg-[#ECF2F8]/90 opacity-75'
-              }`}
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl border border-[#D9E2EC] bg-[#EAF0F5]">
-                  <img
-                    src={featuredListing?.photos?.[0] || GENERATED_IMAGES.bookAlgorithms}
-                    alt={featuredTitle}
-                    referrerPolicy="no-referrer"
-                    className={`h-full w-full object-cover ${lit ? 'brightness-100' : 'brightness-90 opacity-75'}`}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className={`font-mono text-[11px] ${lit ? 'text-[#2B5B84] font-medium' : 'text-[#5A7188]'}`}>
-                    {featuredLocation}
-                  </p>
-                  <p className="mt-1 font-display text-sm sm:text-base font-bold text-[#1A2B3C] line-clamp-2">
-                    {featuredTitle}
-                  </p>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span
-                      className={`font-mono tabular-nums text-sm font-bold ${
-                        lit ? 'text-[#1A2B3C]' : 'text-[#4B6075]'
-                      }`}
-                    >
-                      {featuredPrice}
-                    </span>
-                    <span className={`font-mono text-[11px] ${lit ? 'text-[#2B5B84]' : 'text-[#5A7188]'}`}>
-                      {featuredListing?.condition || 'Like New'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </button>
+            {interactive ? (
+              <button
+                type="button"
+                onClick={() => (featuredListing ? onOpenListing(featuredListing.id) : onNavigateBuy())}
+                className={`${featuredClass} cursor-pointer`}
+              >
+                {featuredContent}
+              </button>
+            ) : (
+              <div className={featuredClass}>{featuredContent}</div>
+            )}
           </div>
 
-          {/* Marketplace Slips (GCUF Campus Pin + Free Donation Slip) */}
+          {/* Marketplace Slips (Campus Pin + Free Donation Slip) */}
           <div className="sm:col-span-5 flex flex-col gap-3">
-            <button
-              type="button"
-              onClick={() => gcufGroup && onOpenGroup(gcufGroup.id)}
-              className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
-                lit
-                  ? 'border-[#B8CCE0] bg-[#F3F8FC] shadow-xs'
-                  : 'border-[#C8D5E2] bg-[#E8EFF6]/85 opacity-75'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className={`font-mono text-[10px] uppercase tracking-wider font-semibold ${lit ? 'text-[#2B5B84]' : 'text-[#5A7188]'}`}>
-                  Campus Group
-                </span>
-                <IconMapPin className={`h-3.5 w-3.5 ${lit ? 'text-[#2B5B84]' : 'text-[#5A7188]'}`} stroke={1.75} />
-              </div>
-              <p className="mt-0.5 text-xs font-semibold text-[#1A2B3C] truncate">
-                {gcufGroup?.name || 'GCUF Book Exchange'}
-              </p>
-              <p className="font-mono text-[11px] text-[#4B6075] truncate">
-                {gcufGroup?.city || 'Faisalabad'} · Verified peers
-              </p>
-            </button>
+            {interactive ? (
+              <button
+                type="button"
+                onClick={() => (gcufGroup ? onOpenGroup(gcufGroup.id) : onNavigateGroups())}
+                className={`${groupClass} cursor-pointer`}
+              >
+                {groupContent}
+              </button>
+            ) : (
+              <div className={groupClass}>{groupContent}</div>
+            )}
 
-            <button
-              type="button"
-              onClick={freeListing ? () => onOpenListing(freeListing.id) : onNavigateFree}
-              className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
-                lit
-                  ? 'border-[#B5D3C4] bg-[#E6F2EC] shadow-xs'
-                  : 'border-[#C8D5E2] bg-[#E8EFF6]/85 opacity-75'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-block rounded-md bg-[#2E6B4E] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                  FREE
-                </span>
-                <span className="font-mono text-[11px] text-[#255B41] font-semibold">PKR 0</span>
-              </div>
-              <p className="mt-1 text-xs font-semibold text-[#1A2B3C] truncate">
-                {freeListing?.title || 'Calculus & Analytical Geometry'}
-              </p>
-            </button>
+            {interactive ? (
+              <button
+                type="button"
+                onClick={freeListing ? () => onOpenListing(freeListing.id) : onNavigateFree}
+                className={`${freeClass} cursor-pointer`}
+              >
+                {freeContent}
+              </button>
+            ) : (
+              <div className={freeClass}>{freeContent}</div>
+            )}
           </div>
         </div>
 
         {/* Desk Baseline Annotation */}
-        <div className="flex items-center justify-between border-t border-[#C8D5E2] pt-3 font-mono text-[11px] text-[#4B6075]">
-          <span className="truncate">Direct handover · Zero shopkeeper fee</span>
-          <span className={lit ? 'text-[#2B5B84] font-medium' : 'text-[#5A7188]'}>Move pointer to reveal</span>
+        <div className="flex items-center justify-between gap-2 border-t border-[#C8D5E2] pt-3 font-mono text-[11px] text-[#4B6075]">
+          <span className="truncate">{t.directHandoverNote}</span>
+          <span className={`hidden md:inline shrink-0 ${lit ? 'text-[#2B5B84] font-medium' : 'text-[#5A7188]'}`}>
+            {t.movePointerToReveal}
+          </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SectionErrorCard({
+  message,
+  retryLabel,
+  onRetry,
+}: {
+  message: string;
+  retryLabel: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="glass-panel rounded-2xl p-6 text-center space-y-3">
+      <div className="flex items-center justify-center gap-2 text-sm text-[#9B3439]">
+        <IconAlertCircle className="h-4 w-4 shrink-0" stroke={1.85} aria-hidden="true" />
+        <span>{message}</span>
+      </div>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2B5B84] px-4 py-2 text-xs font-semibold text-white hover:bg-[#204668] transition"
+      >
+        <IconRefresh className="h-3.5 w-3.5" stroke={1.85} aria-hidden="true" />
+        <span>{retryLabel}</span>
+      </button>
     </div>
   );
 }
@@ -266,10 +359,13 @@ export function HomeView({
   groups,
   requests,
   loading,
+  error,
+  onRetry,
   onSearch,
   onSelectCategory,
   onSelectCity,
   onNavigate,
+  onPostRequest,
   onOpenListing,
   onOpenGroup,
   onToggleSave,
@@ -314,11 +410,11 @@ export function HomeView({
     if (!rect.width || !rect.height) return;
     const xPct = Math.max(8, Math.min(92, ((clientX - rect.left) / rect.width) * 100));
     const yPct = Math.max(10, Math.min(90, ((clientY - rect.top) / rect.height) * 100));
-    const normalizedX = (xPct - 50) / 50; // -1 to 1
+    const normalizedX = (xPct - 50) / 50;
     targetLamp.current = {
       x: xPct,
       y: yPct,
-      shiftX: -normalizedX * 10, // Restrained horizontal-only parallax <= 12px
+      shiftX: -normalizedX * 10,
     };
   };
 
@@ -327,7 +423,6 @@ export function HomeView({
   };
 
   const handleStageLeave = () => {
-    // Softly return lamp to rest near featured book stack
     targetLamp.current = { x: 60, y: 52, shiftX: 0 };
   };
 
@@ -345,6 +440,7 @@ export function HomeView({
   const gcufHeroGroup =
     featuredGroups.find((g) => g.name.toLowerCase().includes('gcuf')) || featuredGroups[0];
   const freeHeroListing = freeListings[0];
+  const localizedError = translateApiError(error, lang);
 
   return (
     <div className="space-y-16 pb-20">
@@ -352,7 +448,7 @@ export function HomeView({
       <section className="relative mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:pt-8">
         <div className="glass-panel rounded-3xl p-6 sm:p-8 lg:p-10 min-h-[calc(100dvh-116px)] flex flex-col justify-between">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-stretch flex-1">
-            {/* Left Copy & Search (42% column) */}
+            {/* Left Copy & Search */}
             <div className="flex flex-col justify-between lg:col-span-5 pt-1">
               <div>
                 <p className="text-xs font-mono font-medium uppercase tracking-[0.14em] text-[#2B5B84]">
@@ -373,7 +469,7 @@ export function HomeView({
                   <div className="flex flex-col gap-2.5 sm:flex-row">
                     <div className="relative flex-1">
                       <IconSearch
-                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7E91]"
+                        className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7E91]"
                         stroke={1.75}
                         aria-hidden="true"
                       />
@@ -383,7 +479,7 @@ export function HomeView({
                         value={heroQuery}
                         onChange={(e) => setHeroQuery(e.target.value)}
                         placeholder={t.searchPlaceholder}
-                        className="glass-input w-full rounded-xl py-3 pl-10 pr-4 text-sm min-h-[46px]"
+                        className="glass-input w-full rounded-xl py-3 ps-10 pe-4 text-sm min-h-[46px]"
                       />
                     </div>
                     <button
@@ -395,7 +491,7 @@ export function HomeView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B6075]">
-                    <span>Nearby:</span>
+                    <span>{t.nearbyLabel}</span>
                     {(['Faisalabad', 'Lahore', 'Islamabad'] as const).map((cityName) => (
                       <button
                         key={cityName}
@@ -403,7 +499,7 @@ export function HomeView({
                         onClick={() => onSelectCity(cityName)}
                         className="rounded-lg border border-[#D9E2EC] bg-[#F4F6F8] px-2.5 py-1 font-mono text-[11px] text-[#1A2B3C] hover:border-[#2B5B84] hover:text-[#2B5B84] transition-colors"
                       >
-                        {cityName}
+                        {translateCity(cityName, lang)}
                       </button>
                     ))}
                   </div>
@@ -425,7 +521,11 @@ export function HomeView({
                     className="inline-flex items-center gap-2 rounded-xl border border-[#CBD6E2] bg-white px-5 py-3 text-sm font-semibold text-[#1A2B3C] hover:bg-[#F4F6F8] transition min-h-[46px]"
                   >
                     <span>{t.sellABook}</span>
-                    <IconArrowRight className="h-4 w-4" stroke={1.75} aria-hidden="true" />
+                    <IconArrowRight
+                      className={`h-4 w-4 ${lang === 'ur' ? 'rotate-180' : ''}`}
+                      stroke={1.75}
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
               </div>
@@ -437,42 +537,50 @@ export function HomeView({
               </div>
             </div>
 
-            {/* Right Interactive Study Desk Showcase (58% column) */}
+            {/* Right Interactive Study Desk Showcase */}
             <div
               ref={stageRef}
               onPointerMove={handleStagePointerMove}
               onPointerLeave={handleStageLeave}
               className="reading-lamp-stage relative min-h-[360px] lg:min-h-[470px] lg:col-span-7 overflow-hidden rounded-2xl touch-pan-y"
-              aria-label="Interactive calm blue study desk revealing local student book listings"
+              aria-label={t.deskAriaLabel}
             >
-              {/* Base Shaded Study Desk */}
+              {/* Single Interactive Accessible Layer */}
               <ReadingLampScene
                 lit={false}
+                interactive
+                lang={lang}
                 featuredListing={featuredHeroListing}
                 gcufGroup={gcufHeroGroup}
                 freeListing={freeHeroListing}
                 onOpenListing={onOpenListing}
                 onOpenGroup={onOpenGroup}
+                onNavigateBuy={() => onNavigate('buy')}
+                onNavigateGroups={() => onNavigate('groups')}
                 onNavigateFree={() => onNavigate('free')}
               />
 
-              {/* Reading Light Revealed Layer (CSS Mask Spotlight) */}
-              <div className="reading-lamp-lit absolute inset-0">
+              {/* Visual-Only Spotlight Layer (non-interactive, hidden from accessibility tree) */}
+              <div aria-hidden="true" className="reading-lamp-lit pointer-events-none absolute inset-0">
                 <ReadingLampScene
                   lit
+                  interactive={false}
+                  lang={lang}
                   featuredListing={featuredHeroListing}
                   gcufGroup={gcufHeroGroup}
                   freeListing={freeHeroListing}
                   onOpenListing={onOpenListing}
                   onOpenGroup={onOpenGroup}
+                  onNavigateBuy={() => onNavigate('buy')}
+                  onNavigateGroups={() => onNavigate('groups')}
                   onNavigateFree={() => onNavigate('free')}
                 />
               </div>
 
               {/* Soft Natural Window Light Cone */}
-              <div className="reading-lamp-glow pointer-events-none absolute inset-0" />
+              <div aria-hidden="true" className="reading-lamp-glow pointer-events-none absolute inset-0" />
 
-              {/* Subtle fine-pointer focus ring (native cursor stays visible & usable) */}
+              {/* Subtle fine-pointer focus ring */}
               <div
                 aria-hidden="true"
                 className="reading-lamp-cursor pointer-events-none absolute h-8 w-8 rounded-full border border-[#2B5B84]/35 bg-[#FAF3E6]/25"
@@ -491,7 +599,7 @@ export function HomeView({
             onClick={() => onNavigate('buy')}
             className="text-sm font-semibold text-[#2B5B84] hover:text-[#1A2B3C] transition-colors whitespace-nowrap"
           >
-            View all books
+            {t.viewAllBooks}
           </button>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -504,10 +612,12 @@ export function HomeView({
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => onSelectCategory(category)}
-                className="glass-panel rounded-2xl p-4 text-left transition-colors hover:border-[#9EB7CE] min-h-[92px] flex flex-col justify-between"
+                className="glass-panel rounded-2xl p-4 text-start transition-colors hover:border-[#9EB7CE] min-h-[92px] flex flex-col justify-between"
               >
                 <CatIcon className="h-5 w-5 text-[#2B5B84]" stroke={1.75} aria-hidden="true" />
-                <span className="mt-3 text-sm font-semibold text-[#1A2B3C] leading-snug">{category}</span>
+                <span className="mt-3 text-sm font-semibold text-[#1A2B3C] leading-snug">
+                  {translateCategory(category, lang)}
+                </span>
               </motion.button>
             );
           })}
@@ -523,15 +633,19 @@ export function HomeView({
             onClick={() => onNavigate('buy')}
             className="text-sm font-semibold text-[#2B5B84] hover:text-[#1A2B3C] transition-colors whitespace-nowrap"
           >
-            Browse all
+            {t.browseAll}
           </button>
         </div>
-        {loading ? (
+        {error && latestListings.length === 0 ? (
+          <SectionErrorCard message={localizedError} retryLabel={t.tryAgain} onRetry={onRetry} />
+        ) : loading && latestListings.length === 0 ? (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <BookCardSkeleton key={n} />
             ))}
           </div>
+        ) : latestListings.length === 0 ? (
+          <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">{t.emptyLatest}</div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {latestListings.map((item) => (
@@ -541,6 +655,7 @@ export function HomeView({
                 onOpen={onOpenListing}
                 onToggleSave={onToggleSave}
                 freeLabel={t.freeBadge}
+                lang={lang}
               />
             ))}
           </div>
@@ -556,49 +671,65 @@ export function HomeView({
             onClick={() => onNavigate('groups')}
             className="text-sm font-semibold text-[#2B5B84] hover:text-[#1A2B3C] transition-colors whitespace-nowrap"
           >
-            All Campus Groups
+            {t.allCampusGroups}
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-          {featuredGroups.map((group) => (
-            <motion.button
-              key={group.id}
-              type="button"
-              whileHover={{ y: -2 }}
-              onClick={() => onOpenGroup(group.id)}
-              className="glass-panel rounded-2xl overflow-hidden text-left flex flex-col hover:border-[#9EB7CE] transition-colors"
-            >
-              <div className="relative h-28 w-full overflow-hidden bg-[#EAF0F5]">
-                <img
-                  src={group.bannerUrl}
-                  alt={group.name}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#1A2B3C]/45 to-transparent" />
-                {group.isPrivate && (
-                  <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg bg-white/95 border border-[#D9E2EC] px-2 py-0.5 text-[11px] font-medium text-[#8F601A]">
-                    <IconLock className="h-3 w-3" stroke={1.75} aria-hidden="true" />
-                    Private
-                  </span>
-                )}
-              </div>
-              <div className="p-4 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="font-display text-base font-semibold text-[#1A2B3C]">{group.name}</h3>
-                  <p className="mt-1 text-xs text-[#4B6075] line-clamp-1">{group.institutionName}</p>
+        {error && featuredGroups.length === 0 ? (
+          <SectionErrorCard message={localizedError} retryLabel={t.tryAgain} onRetry={onRetry} />
+        ) : loading && featuredGroups.length === 0 ? (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {[1, 2].map((n) => (
+              <div key={n} className="glass-panel rounded-2xl h-48 animate-pulse" />
+            ))}
+          </div>
+        ) : featuredGroups.length === 0 ? (
+          <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">{t.emptyGroups}</div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {featuredGroups.map((group) => (
+              <motion.button
+                key={group.id}
+                type="button"
+                whileHover={{ y: -2 }}
+                onClick={() => onOpenGroup(group.id)}
+                className="glass-panel rounded-2xl overflow-hidden text-start flex flex-col hover:border-[#9EB7CE] transition-colors"
+              >
+                <div className="relative h-28 w-full overflow-hidden bg-[#EAF0F5]">
+                  <img
+                    src={group.bannerUrl}
+                    alt={group.name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#1A2B3C]/45 to-transparent" />
+                  {group.isPrivate && (
+                    <span className="absolute end-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg bg-white/95 border border-[#D9E2EC] px-2 py-0.5 text-[11px] font-medium text-[#8F601A]">
+                      <IconLock className="h-3 w-3" stroke={1.75} aria-hidden="true" />
+                      {t.privateLabel}
+                    </span>
+                  )}
                 </div>
-                <div className="mt-4 flex items-center justify-between text-xs text-[#4B6075]">
-                  <span className="inline-flex items-center gap-1">
-                    <IconUsers className="h-3.5 w-3.5 text-[#2B5B84]" stroke={1.75} aria-hidden="true" />
-                    <span className="font-mono tabular-nums">{group.memberCount ?? 1}</span> members
-                  </span>
-                  <span className="font-mono">{group.city}</span>
+                <div className="p-4 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 dir="auto" className="font-display text-base font-semibold text-[#1A2B3C]">
+                      {group.name}
+                    </h3>
+                    <p dir="auto" className="mt-1 text-xs text-[#4B6075] line-clamp-1">
+                      {group.institutionName}
+                    </p>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between text-xs text-[#4B6075]">
+                    <span className="inline-flex items-center gap-1">
+                      <IconUsers className="h-3.5 w-3.5 text-[#2B5B84]" stroke={1.75} aria-hidden="true" />
+                      <span className="font-mono tabular-nums">{group.memberCount ?? 1}</span> {t.membersWord}
+                    </span>
+                    <span className="font-mono">{translateCity(group.city, lang)}</span>
+                  </div>
                 </div>
-              </div>
-            </motion.button>
-          ))}
-        </div>
+              </motion.button>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Free Books + Book Requests Dual Showcase */}
@@ -613,20 +744,33 @@ export function HomeView({
                 onClick={() => onNavigate('free')}
                 className="text-sm font-semibold text-[#2E6B4E] hover:text-[#1A2B3C] transition-colors whitespace-nowrap"
               >
-                Explore Free Books
+                {t.exploreFreeBooks}
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-              {freeListings.map((item) => (
-                <BookCard
-                  key={item.id}
-                  listing={item}
-                  onOpen={onOpenListing}
-                  onToggleSave={onToggleSave}
-                  freeLabel={t.freeBadge}
-                />
-              ))}
-            </div>
+            {error && freeListings.length === 0 ? (
+              <SectionErrorCard message={localizedError} retryLabel={t.tryAgain} onRetry={onRetry} />
+            ) : loading && freeListings.length === 0 ? (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                {[1, 2, 3].map((n) => (
+                  <BookCardSkeleton key={n} />
+                ))}
+              </div>
+            ) : freeListings.length === 0 ? (
+              <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#4B6075]">{t.emptyFree}</div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                {freeListings.map((item) => (
+                  <BookCard
+                    key={item.id}
+                    listing={item}
+                    onOpen={onOpenListing}
+                    onToggleSave={onToggleSave}
+                    freeLabel={t.freeBadge}
+                    lang={lang}
+                  />
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Book Requests */}
@@ -635,37 +779,56 @@ export function HomeView({
               <h2 className="font-display text-2xl font-bold text-[#1A2B3C]">{t.bookRequestsTitle}</h2>
               <button
                 type="button"
-                onClick={() => onNavigate('requests')}
+                onClick={onPostRequest}
                 className="text-sm font-semibold text-[#2B5B84] hover:text-[#1A2B3C] transition-colors whitespace-nowrap"
               >
-                Post a Request
+                {t.postARequest}
               </button>
             </div>
-            <div className="glass-panel rounded-2xl p-5 space-y-4">
-              {activeRequests.map((req) => (
-                <div key={req.id} className="border-b border-[#E6ECF2] pb-3.5 last:border-none last:pb-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-[#1A2B3C]">{req.book_name}</h3>
-                      <p className="mt-1 text-xs text-[#4B6075]">
-                        {req.subject} · {req.course_info} · {req.city}
-                      </p>
-                    </div>
-                    <span className="font-mono tabular-nums text-xs font-semibold text-[#2B5B84] whitespace-nowrap">
-                      {req.budget_pkr > 0 ? `PKR ${req.budget_pkr}` : 'Donation'}
-                    </span>
+            {error && activeRequests.length === 0 ? (
+              <SectionErrorCard message={localizedError} retryLabel={t.tryAgain} onRetry={onRetry} />
+            ) : (
+              <div className="glass-panel rounded-2xl p-5 space-y-4">
+                {loading && activeRequests.length === 0 ? (
+                  <div className="space-y-3 py-2">
+                    <div className="h-12 rounded-xl bg-[#EAF0F5] animate-pulse" />
+                    <div className="h-12 rounded-xl bg-[#EAF0F5] animate-pulse" />
                   </div>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => onNavigate('requests')}
-                className="w-full rounded-xl bg-[#F4F6F8] border border-[#D9E2EC] py-2.5 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5] transition-colors flex items-center justify-center gap-2 min-h-[42px]"
-              >
-                <IconClipboardList className="h-4 w-4 text-[#2B5B84]" stroke={1.75} aria-hidden="true" />
-                <span>View & Respond to Student Requests</span>
-              </button>
-            </div>
+                ) : activeRequests.length === 0 ? (
+                  <p className="text-sm text-[#4B6075] py-3 text-center">{t.emptyRequests}</p>
+                ) : (
+                  activeRequests.map((req) => (
+                    <div key={req.id} className="border-b border-[#E6ECF2] pb-3.5 last:border-none last:pb-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 dir="auto" className="text-sm font-semibold text-[#1A2B3C]">
+                            {req.book_name}
+                          </h3>
+                          <p className="mt-1 text-xs text-[#4B6075]">
+                            <span dir="auto">{req.subject}</span> · <span dir="auto">{req.course_info}</span> ·{' '}
+                            {translateCity(req.city, lang)}
+                          </p>
+                        </div>
+                        <span
+                          dir="ltr"
+                          className="font-mono tabular-nums text-xs font-semibold text-[#2B5B84] whitespace-nowrap"
+                        >
+                          {req.budget_pkr > 0 ? `PKR ${req.budget_pkr}` : t.donationLabel}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('requests')}
+                  className="w-full rounded-xl bg-[#F4F6F8] border border-[#D9E2EC] py-2.5 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5] transition-colors flex items-center justify-center gap-2 min-h-[42px]"
+                >
+                  <IconClipboardList className="h-4 w-4 text-[#2B5B84]" stroke={1.75} aria-hidden="true" />
+                  <span>{t.viewAndRespondRequests}</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -680,40 +843,42 @@ export function HomeView({
                 key={city}
                 type="button"
                 onClick={() => onSelectCity(city)}
-                className="glass-panel rounded-2xl px-4 py-4 text-left hover:border-[#9EB7CE] transition-colors flex items-center gap-3 min-h-[60px]"
+                className="glass-panel rounded-2xl px-4 py-4 text-start hover:border-[#9EB7CE] transition-colors flex items-center gap-3 min-h-[60px]"
               >
                 <IconMapPin className="h-4 w-4 text-[#2B5B84] shrink-0" stroke={1.75} aria-hidden="true" />
-                <span className="text-sm font-semibold text-[#1A2B3C]">{city}</span>
+                <span className="text-sm font-semibold text-[#1A2B3C]">{translateCity(city, lang)}</span>
               </button>
             ))}
           </div>
         </div>
 
         <div className="glass-panel rounded-3xl p-6 sm:p-8">
+          <h2 className="font-display text-2xl font-bold text-[#1A2B3C] mb-6">{t.trustTitle}</h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             <div className="flex items-start gap-3.5">
               <IconShieldCheck className="h-6 w-6 text-[#2B5B84] shrink-0 mt-0.5" stroke={1.75} aria-hidden="true" />
               <div>
-                <h3 className="font-display text-base font-semibold text-[#1A2B3C]">Verified Students & Teachers</h3>
+                <h3 className="font-display text-base font-semibold text-[#1A2B3C]">{t.trustCard1Title}</h3>
                 <p className="mt-1 text-sm text-[#4B6075] leading-relaxed">
-                  Official <span className="font-mono text-xs font-semibold text-[#2B5B84]">.edu.pk</span> domain checks and private
-                  encrypted ID review keep campus circles authentic.
+                  {t.trustCard1BodyPre}
+                  <span dir="ltr" className="font-mono text-xs font-semibold text-[#2B5B84]">
+                    .edu.pk
+                  </span>
+                  {t.trustCard1BodyPost}
                 </p>
               </div>
             </div>
             <div className="flex items-start gap-3.5">
               <IconFlask className="h-6 w-6 text-[#2E6B4E] shrink-0 mt-0.5" stroke={1.75} aria-hidden="true" />
               <div>
-                <h3 className="font-display text-base font-semibold text-[#1A2B3C]">City & Area Privacy</h3>
-                <p className="mt-1 text-sm text-[#4B6075] leading-relaxed">
-                  Home addresses stay private and phone numbers remain hidden until you explicitly tap Contact Seller.
-                </p>
+                <h3 className="font-display text-base font-semibold text-[#1A2B3C]">{t.trustCard2Title}</h3>
+                <p className="mt-1 text-sm text-[#4B6075] leading-relaxed">{t.trustCard2Body}</p>
               </div>
             </div>
             <div className="flex items-start gap-3.5">
               <IconAlertTriangle className="h-6 w-6 text-[#8F601A] shrink-0 mt-0.5" stroke={1.75} aria-hidden="true" />
               <div>
-                <h3 className="font-display text-base font-semibold text-[#1A2B3C]">Safe Campus Meetups</h3>
+                <h3 className="font-display text-base font-semibold text-[#1A2B3C]">{t.trustCard3Title}</h3>
                 <p className="mt-1 text-sm text-[#4B6075] leading-relaxed">{t.safetyMessage}</p>
               </div>
             </div>

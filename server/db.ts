@@ -1,10 +1,15 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { encryptText, hashPassword } from './crypto';
 import { GENERATED_IMAGES } from '../src/lib/pakistanData';
 
-export const DATA_DIR = path.resolve(process.cwd(), '.data');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+export const DATA_DIR = IS_SERVERLESS
+  ? path.join(os.tmpdir(), 'nevx-store-data')
+  : path.resolve(process.cwd(), '.data');
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 export const PRIVATE_ID_DIR = path.join(DATA_DIR, 'private-id-docs');
 

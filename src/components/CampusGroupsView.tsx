@@ -1,10 +1,12 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  IconAlertCircle,
   IconArrowLeft,
   IconBuildingCommunity,
   IconCircleCheck,
   IconLock,
   IconPlus,
+  IconRefresh,
   IconSchool,
   IconShieldCheck,
   IconUpload,
@@ -12,13 +14,25 @@ import {
 } from '@tabler/icons-react';
 import { motion } from 'motion/react';
 import { apiFetch, ApiError, fileToBase64 } from '../lib/api';
-import { APPROVED_INSTITUTION_DOMAINS, PAKISTAN_LOCATIONS } from '../lib/pakistanData';
+import {
+  APPROVED_INSTITUTION_DOMAINS,
+  PAKISTAN_LOCATIONS,
+  TRANSLATIONS,
+  translateApiError,
+  translateCity,
+  translateProvince,
+  type LanguageCode,
+} from '../lib/pakistanData';
 import type { BookListing, BookRequest, CampusGroup, UserProfile } from '../types/marketplace';
 import { BookCard } from './BookCard';
 
 interface CampusGroupsViewProps {
+  lang: LanguageCode;
   user: UserProfile | null;
   groups: CampusGroup[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   selectedGroupId: string | null;
   onSelectGroup: (id: string | null) => void;
   onRefreshGroups: () => Promise<void>;
@@ -30,8 +44,12 @@ interface CampusGroupsViewProps {
 }
 
 export function CampusGroupsView({
+  lang,
   user,
   groups,
+  loading = false,
+  error = null,
+  onRetry,
   selectedGroupId,
   onSelectGroup,
   onRefreshGroups,
@@ -41,6 +59,7 @@ export function CampusGroupsView({
   onOpenAuth,
   onToast,
 }: CampusGroupsViewProps) {
+  const t = TRANSLATIONS[lang];
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [institutionName, setInstitutionName] = useState(APPROVED_INSTITUTION_DOMAINS[0]!.institutionName);
@@ -81,7 +100,7 @@ export function CampusGroupsView({
           requiresVerification: err.requiresVerification,
         });
       } else {
-        setDetailError({ message: 'Unable to load Campus Group.' });
+        setDetailError({ message: t.unableLoadGroups });
       }
     } finally {
       setLoadingDetail(false);
@@ -116,7 +135,7 @@ export function CampusGroupsView({
       setDescription('');
       await onRefreshGroups();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to create Campus Group.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.unableLoadGroups, 'error');
     } finally {
       setCreating(false);
     }
@@ -159,7 +178,7 @@ export function CampusGroupsView({
       onToast(`Verified with ${res.institution}!`, 'success');
       if (selectedGroupId) await handleJoinGroup(selectedGroupId);
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Verification failed.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.verificationFailed, 'error');
     } finally {
       setVerifying(false);
     }
@@ -223,25 +242,28 @@ export function CampusGroupsView({
             onClick={() => onSelectGroup(null)}
             className="inline-flex items-center gap-2 rounded-xl border border-[#CBD6E2] bg-white px-4 py-2 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5]"
           >
-            <IconArrowLeft className="h-4 w-4 text-[#2B5B84]" stroke={1.75} />
-            All Campus Groups
+            <IconArrowLeft className={`h-4 w-4 text-[#2B5B84] ${lang === 'ur' ? 'rotate-180' : ''}`} stroke={1.75} />
+            {t.allCampusGroupsBtn}
           </button>
 
           <div className="glass-panel rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex items-start gap-3">
               <IconLock className="h-6 w-6 text-[#8F601A] shrink-0 mt-0.5" stroke={1.75} />
               <div>
-                <h2 className="font-display text-xl font-bold text-[#1A2B3C]">Verified Campus Access Required</h2>
-                <p className="mt-1 text-sm text-[#4B6075]">{detailError.message}</p>
+                <h2 className="font-display text-xl font-bold text-[#1A2B3C]">{t.verifiedAccessRequired}</h2>
+                <p dir="auto" className="mt-1 text-sm text-[#4B6075]">
+                  {detailError.message}
+                </p>
               </div>
             </div>
 
             {user ? (
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 border-t border-[#D9E2EC] pt-5">
                 <form onSubmit={handleVerifyOfficialEmail} className="space-y-3">
-                  <h3 className="text-sm font-semibold text-[#1A2B3C]">1. Verify Official .edu.pk Email</h3>
+                  <h3 className="text-sm font-semibold text-[#1A2B3C]">{t.verifyEduTitle}</h3>
                   <input
                     type="email"
+                    dir="ltr"
                     value={officialEmail}
                     onChange={(e) => setOfficialEmail(e.target.value)}
                     placeholder="name@uet.edu.pk or @gcuf.edu.pk"
@@ -252,22 +274,22 @@ export function CampusGroupsView({
                     disabled={verifying}
                     className="rounded-xl bg-[#2B5B84] px-4 py-2 text-xs font-semibold text-white hover:bg-[#204668] min-h-[40px]"
                   >
-                    Verify & Join Group
+                    {t.verifyAndJoinBtn}
                   </button>
                 </form>
 
                 <div className="space-y-3">
-                  <h3 className="text-sm font-semibold text-[#1A2B3C]">2. Encrypted ID Card Review</h3>
+                  <h3 className="text-sm font-semibold text-[#1A2B3C]">{t.encryptedIdTitle}</h3>
                   <input
                     type="text"
                     value={idInstName}
                     onChange={(e) => setIdInstName(e.target.value)}
-                    placeholder="Institution name"
+                    placeholder={t.institutionNamePlaceholder}
                     className="glass-input w-full rounded-xl px-3.5 py-2 text-sm min-h-[40px]"
                   />
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#CBD6E2] bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5] min-h-[42px]">
                     <IconUpload className="h-4 w-4 text-[#2B5B84]" stroke={1.75} />
-                    <span>Upload Encrypted ID (JPG/PNG/WebP)</span>
+                    <span>{t.uploadEncryptedIdBtn}</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -283,7 +305,7 @@ export function CampusGroupsView({
                 onClick={onOpenAuth}
                 className="rounded-xl bg-[#2B5B84] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#204668]"
               >
-                Sign In to Verify & Access
+                {t.signInToVerifyBtn}
               </button>
             )}
           </div>
@@ -308,8 +330,8 @@ export function CampusGroupsView({
             onClick={() => onSelectGroup(null)}
             className="inline-flex items-center gap-2 rounded-xl border border-[#CBD6E2] bg-white px-4 py-2 text-xs font-semibold text-[#1A2B3C] hover:bg-[#EAF0F5] min-h-[40px]"
           >
-            <IconArrowLeft className="h-4 w-4 text-[#2B5B84]" stroke={1.75} />
-            All Campus Groups
+            <IconArrowLeft className={`h-4 w-4 text-[#2B5B84] ${lang === 'ur' ? 'rotate-180' : ''}`} stroke={1.75} />
+            {t.allCampusGroupsBtn}
           </button>
 
           {/* Group Banner */}
@@ -320,14 +342,16 @@ export function CampusGroupsView({
               <div className="absolute bottom-5 left-6 right-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p className="font-mono text-xs font-medium text-[#F3E2BA]">
-                    {group.institutionName} · {group.city}
+                    <span dir="auto">{group.institutionName}</span> · {translateCity(group.city, lang)}
                   </p>
-                  <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-white">{group.name}</h1>
+                  <h1 dir="auto" className="mt-1 font-display text-2xl sm:text-3xl font-bold text-white">
+                    {group.name}
+                  </h1>
                 </div>
                 {group.myMembership?.status === 'approved' ? (
                   <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#E6F2EC] border border-[#B5D3C4] px-3.5 py-2 text-xs font-semibold text-[#255B41]">
                     <IconCircleCheck className="h-4 w-4" stroke={1.85} />
-                    Member ({group.myMembership.role})
+                    {t.memberBadge} ({group.myMembership.role})
                   </span>
                 ) : (
                   <button
@@ -335,23 +359,25 @@ export function CampusGroupsView({
                     onClick={() => handleJoinGroup(group.id)}
                     className="rounded-xl bg-[#2B5B84] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#204668] min-h-[42px]"
                   >
-                    {group.myMembership?.status === 'pending' ? 'Approval Pending' : 'Join Campus Group'}
+                    {group.myMembership?.status === 'pending' ? t.approvalPendingBtn : t.joinCampusGroupBtn}
                   </button>
                 )}
               </div>
             </div>
             <div className="p-6">
-              <p className="text-sm text-[#4B6075] leading-relaxed">{group.description}</p>
+              <p dir="auto" className="text-sm text-[#4B6075] leading-relaxed">
+                {group.description}
+              </p>
 
               {/* 5 Group Tabs */}
               <div className="mt-6 flex flex-wrap gap-2 border-t border-[#D9E2EC] pt-5">
                 {(
                   [
-                    { id: 'buy', label: `Buy (${buyItems.length})` },
-                    { id: 'sell', label: 'Sell in Group' },
-                    { id: 'free', label: `Free (${freeItems.length})` },
-                    { id: 'requests', label: `Requests (${requests.length})` },
-                    { id: 'members', label: `Members (${members.length})` },
+                    { id: 'buy', label: `${t.tabBuy} (${buyItems.length})` },
+                    { id: 'sell', label: t.tabSellInGroup },
+                    { id: 'free', label: `${t.tabFree} (${freeItems.length})` },
+                    { id: 'requests', label: `${t.tabRequests} (${requests.length})` },
+                    { id: 'members', label: `${t.tabMembers} (${members.length})` },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -375,11 +401,17 @@ export function CampusGroupsView({
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {buyItems.length === 0 ? (
                 <p className="text-sm text-[#4B6075] col-span-full glass-panel rounded-2xl p-6">
-                  No books for sale in this Campus Group yet.
+                  {t.noGroupBuyBooks}
                 </p>
               ) : (
                 buyItems.map((item) => (
-                  <BookCard key={item.id} listing={item} onOpen={onOpenListing} onToggleSave={onToggleSave} />
+                  <BookCard
+                    key={item.id}
+                    listing={item}
+                    onOpen={onOpenListing}
+                    onToggleSave={onToggleSave}
+                    lang={lang}
+                  />
                 ))
               )}
             </div>
@@ -388,17 +420,17 @@ export function CampusGroupsView({
           {activeTab === 'sell' && (
             <div className="glass-panel rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#1A2B3C]">Post a Book to {group.name}</h3>
-                <p className="mt-1 text-sm text-[#4B6075]">
-                  Choose “Selected Campus Group Only” in the Sell form to share textbooks exclusively with campus peers.
-                </p>
+                <h3 className="font-display text-lg font-semibold text-[#1A2B3C]">
+                  {t.postToGroupPrefix} <span dir="auto">{group.name}</span>
+                </h3>
+                <p className="mt-1 text-sm text-[#4B6075]">{t.postToGroupSub}</p>
               </div>
               <button
                 type="button"
                 onClick={onNavigateSell}
                 className="rounded-xl bg-[#2B5B84] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#204668] whitespace-nowrap"
               >
-                Sell or Donate Here
+                {t.sellOrDonateHere}
               </button>
             </div>
           )}
@@ -407,11 +439,17 @@ export function CampusGroupsView({
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {freeItems.length === 0 ? (
                 <p className="text-sm text-[#4B6075] col-span-full glass-panel rounded-2xl p-6">
-                  No free books available in this Campus Group right now.
+                  {t.noGroupFreeBooks}
                 </p>
               ) : (
                 freeItems.map((item) => (
-                  <BookCard key={item.id} listing={item} onOpen={onOpenListing} onToggleSave={onToggleSave} />
+                  <BookCard
+                    key={item.id}
+                    listing={item}
+                    onOpen={onOpenListing}
+                    onToggleSave={onToggleSave}
+                    lang={lang}
+                  />
                 ))
               )}
             </div>
@@ -420,13 +458,16 @@ export function CampusGroupsView({
           {activeTab === 'requests' && (
             <div className="glass-panel rounded-2xl p-6 space-y-4">
               {requests.length === 0 ? (
-                <p className="text-sm text-[#4B6075]">No requests posted in this Campus Group yet.</p>
+                <p className="text-sm text-[#4B6075]">{t.noGroupRequests}</p>
               ) : (
                 requests.map((r) => (
                   <div key={r.id} className="border-b border-[#D9E2EC] pb-3 last:border-none">
-                    <h4 className="text-sm font-semibold text-[#1A2B3C]">{r.book_name}</h4>
+                    <h4 dir="auto" className="text-sm font-semibold text-[#1A2B3C]">
+                      {r.book_name}
+                    </h4>
                     <p className="text-xs text-[#4B6075] mt-1">
-                      {r.subject} · {r.course_info} · Requested by {r.requester_name}
+                      <span dir="auto">{r.subject}</span> · <span dir="auto">{r.course_info}</span> ·{' '}
+                      {t.requestedByPrefix} <span dir="auto">{r.requester_name}</span>
                     </p>
                   </div>
                 ))
@@ -437,7 +478,7 @@ export function CampusGroupsView({
           {activeTab === 'members' && (
             <div className="glass-panel rounded-2xl p-6 space-y-3">
               {members.length === 0 ? (
-                <p className="text-sm text-[#4B6075]">Join this group to view verified campus members.</p>
+                <p className="text-sm text-[#4B6075]">{t.joinToViewMembers}</p>
               ) : (
                 members.map((m) => (
                   <div
@@ -446,11 +487,11 @@ export function CampusGroupsView({
                   >
                     <div>
                       <p className="text-sm font-semibold text-[#1A2B3C] flex items-center gap-2">
-                        <span>{m.name}</span>
+                        <span dir="auto">{m.name}</span>
                         {m.verified_teacher ? (
-                          <IconSchool className="h-4 w-4 text-[#8F601A]" stroke={1.75} aria-label="Verified Teacher" />
+                          <IconSchool className="h-4 w-4 text-[#8F601A]" stroke={1.75} aria-label={t.verifiedTeacher} />
                         ) : m.verified_student ? (
-                          <IconShieldCheck className="h-4 w-4 text-[#2B5B84]" stroke={1.75} aria-label="Verified Student" />
+                          <IconShieldCheck className="h-4 w-4 text-[#2B5B84]" stroke={1.75} aria-label={t.verifiedStudent} />
                         ) : null}
                       </p>
                       <p className="text-xs text-[#4B6075]">
@@ -466,7 +507,7 @@ export function CampusGroupsView({
                             onClick={() => handleModerateMember(group.id, m.user_id, 'approve')}
                             className="rounded-lg bg-[#E6F2EC] border border-[#B5D3C4] px-2.5 py-1 text-xs font-medium text-[#255B41]"
                           >
-                            Approve
+                            {t.approve}
                           </button>
                         )}
                         <button
@@ -474,21 +515,21 @@ export function CampusGroupsView({
                           onClick={() => handleModerateMember(group.id, m.user_id, 'promote_moderator')}
                           className="rounded-lg bg-[#E4EDF5] border border-[#BFD2E4] px-2.5 py-1 text-xs font-medium text-[#2B5B84]"
                         >
-                          Make Moderator
+                          {t.makeModerator}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleModerateMember(group.id, m.user_id, 'mute')}
                           className="rounded-lg bg-[#F4F6F8] border border-[#D9E2EC] px-2.5 py-1 text-xs text-[#4B6075]"
                         >
-                          Mute
+                          {t.mute}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleModerateMember(group.id, m.user_id, 'remove')}
                           className="rounded-lg bg-[#FAEDED] border border-[#E5C1C3] px-2.5 py-1 text-xs text-[#9B3439]"
                         >
-                          Remove
+                          {t.remove}
                         </button>
                       </div>
                     )}
@@ -510,10 +551,8 @@ export function CampusGroupsView({
     >
       <div className="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A2B3C]">Campus Groups</h1>
-          <p className="mt-1 text-sm text-[#4B6075]">
-            Buy, sell, donate, and request books inside verified school, college, and university circles.
-          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A2B3C]">{t.campusGroupsTitle}</h1>
+          <p className="mt-1 text-sm text-[#4B6075]">{t.campusGroupsSub}</p>
         </div>
         <button
           type="button"
@@ -521,28 +560,34 @@ export function CampusGroupsView({
           className="inline-flex items-center gap-2 rounded-xl bg-[#2B5B84] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#204668] min-h-[44px] whitespace-nowrap shrink-0"
         >
           <IconPlus className="h-4 w-4" stroke={2} />
-          <span>Create Campus Group</span>
+          <span>{t.createCampusGroup}</span>
         </button>
       </div>
 
       {showCreate && (
         <form onSubmit={handleCreateGroup} className="glass-panel rounded-3xl p-6 space-y-4">
-          <h2 className="font-display text-lg font-semibold text-[#1A2B3C]">Submit New Campus Group for Admin Approval</h2>
+          <h2 className="font-display text-lg font-semibold text-[#1A2B3C]">{t.submitNewGroupTitle}</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Group Name *</label>
+              <label htmlFor="cg-name" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.groupNameLabel}
+              </label>
               <input
+                id="cg-name"
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. PU New Campus Book Circle"
+                placeholder={t.groupNamePlaceholder}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Institution *</label>
+              <label htmlFor="cg-institution" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.institutionLabel}
+              </label>
               <input
+                id="cg-institution"
                 type="text"
                 list="approved-inst-list"
                 required
@@ -557,8 +602,11 @@ export function CampusGroupsView({
               </datalist>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Province</label>
+              <label htmlFor="cg-province" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.provinceLabel}
+              </label>
               <select
+                id="cg-province"
                 value={province}
                 onChange={(e) => {
                   const next = e.target.value;
@@ -569,34 +617,40 @@ export function CampusGroupsView({
               >
                 {PAKISTAN_LOCATIONS.map((p) => (
                   <option key={p.province} value={p.province}>
-                    {p.province}
+                    {translateProvince(p.province, lang)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">City</label>
+              <label htmlFor="cg-city" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.cityLabel}
+              </label>
               <select
+                id="cg-city"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               >
                 {(PAKISTAN_LOCATIONS.find((p) => p.province === province)?.cities ?? []).map((c) => (
                   <option key={c.city} value={c.city}>
-                    {c.city}
+                    {translateCity(c.city, lang)}
                   </option>
                 ))}
               </select>
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#4B6075] mb-1">Description *</label>
+            <label htmlFor="cg-description" className="block text-xs font-medium text-[#4B6075] mb-1">
+              {t.descriptionLabel}
+            </label>
             <textarea
+              id="cg-description"
               rows={2}
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe subjects, departments, and safe campus library meetup location..."
+              placeholder={t.descriptionPlaceholder}
               className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
           </div>
@@ -607,7 +661,7 @@ export function CampusGroupsView({
               onChange={(e) => setIsPrivate(e.target.checked)}
               className="h-4 w-4 rounded accent-[#2B5B84]"
             />
-            <span>Make this a Private Campus Group (requires verified institution email or Student/Teacher ID)</span>
+            <span>{t.makePrivateGroupLabel}</span>
           </label>
           <div className="flex justify-end gap-3">
             <button
@@ -615,63 +669,99 @@ export function CampusGroupsView({
               onClick={() => setShowCreate(false)}
               className="rounded-xl border border-[#CBD6E2] px-4 py-2 text-xs font-semibold text-[#4B6075] hover:bg-[#EAF0F5]"
             >
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="submit"
               disabled={creating}
               className="rounded-xl bg-[#2B5B84] px-5 py-2 text-xs font-semibold text-white hover:bg-[#204668] disabled:opacity-50"
             >
-              {creating ? 'Submitting...' : 'Submit for Admin Approval'}
+              {creating ? t.submitting : t.submitForAdminApproval}
             </button>
           </div>
         </form>
       )}
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {groups.map((group) => (
-          <div key={group.id} className="glass-panel rounded-2xl overflow-hidden flex flex-col">
-            <div className="relative h-36 w-full bg-[#EAF0F5]">
-              <img src={group.bannerUrl} alt={group.name} className="h-full w-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#1A2B3C]/65 to-transparent" />
-              {group.isPrivate && (
-                <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-lg bg-white/95 border border-[#CBD6E2] px-2.5 py-1 text-xs font-medium text-[#8F601A]">
-                  <IconLock className="h-3 w-3" stroke={1.75} />
-                  Private
-                </span>
-              )}
-              {group.approvalStatus === 'pending' && (
-                <span className="absolute left-3 top-3 rounded-lg bg-[#FAF3E6] border border-[#E4D1AE] px-2.5 py-1 text-xs font-semibold text-[#8F601A]">
-                  Pending Approval
-                </span>
-              )}
-            </div>
-            <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-              <div>
-                <h3 className="font-display text-lg font-bold text-[#1A2B3C]">{group.name}</h3>
-                <p className="mt-1 text-xs text-[#2B5B84] flex items-center gap-1.5 font-medium">
-                  <IconBuildingCommunity className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
-                  <span className="truncate">{group.institutionName}</span>
-                </p>
-                <p className="mt-2.5 text-xs text-[#4B6075] line-clamp-2 leading-relaxed">{group.description}</p>
-              </div>
-              <div className="flex items-center justify-between border-t border-[#D9E2EC] pt-3">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#4B6075]">
-                  <IconUsers className="h-3.5 w-3.5 text-[#2B5B84]" stroke={1.75} />
-                  <span className="font-mono">{group.memberCount ?? 1}</span> · {group.city}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onSelectGroup(group.id)}
-                  className="rounded-xl bg-[#F4F6F8] border border-[#CBD6E2] px-3.5 py-2 text-xs font-semibold text-[#1A2B3C] hover:border-[#2B5B84] hover:bg-[#E4EDF5] min-h-[38px]"
-                >
-                  Open Group
-                </button>
-              </div>
-            </div>
+      {error && groups.length === 0 ? (
+        <div className="glass-panel rounded-2xl p-10 text-center space-y-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-[#9B3439]">
+            <IconAlertCircle className="h-5 w-5 shrink-0" stroke={1.75} />
+            <span>{translateApiError(error, lang)}</span>
           </div>
-        ))}
-      </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#2B5B84] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#204668]"
+            >
+              <IconRefresh className="h-4 w-4" stroke={1.75} />
+              <span>{t.tryAgain}</span>
+            </button>
+          )}
+        </div>
+      ) : loading && groups.length === 0 ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="glass-panel rounded-2xl h-64 animate-pulse" />
+          ))}
+        </div>
+      ) : groups.length === 0 ? (
+        <div className="glass-panel rounded-2xl p-10 text-center">
+          <IconBuildingCommunity className="mx-auto h-10 w-10 text-[#2B5B84] mb-3" stroke={1.75} />
+          <p className="text-sm text-[#4B6075]">{t.noGroupsYet}</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {groups.map((group) => (
+            <div key={group.id} className="glass-panel rounded-2xl overflow-hidden flex flex-col">
+              <div className="relative h-36 w-full bg-[#EAF0F5]">
+                <img src={group.bannerUrl} alt={group.name} className="h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1A2B3C]/65 to-transparent" />
+                {group.isPrivate && (
+                  <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-lg bg-white/95 border border-[#CBD6E2] px-2.5 py-1 text-xs font-medium text-[#8F601A]">
+                    <IconLock className="h-3 w-3" stroke={1.75} />
+                    {t.privateLabel}
+                  </span>
+                )}
+                {group.approvalStatus === 'pending' && (
+                  <span className="absolute start-3 top-3 rounded-lg bg-[#FAF3E6] border border-[#E4D1AE] px-2.5 py-1 text-xs font-semibold text-[#8F601A]">
+                    {t.pendingApprovalBadge}
+                  </span>
+                )}
+              </div>
+              <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                <div>
+                  <h3 dir="auto" className="font-display text-lg font-bold text-[#1A2B3C]">
+                    {group.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#2B5B84] flex items-center gap-1.5 font-medium">
+                    <IconBuildingCommunity className="h-3.5 w-3.5 shrink-0" stroke={1.75} />
+                    <span dir="auto" className="truncate">
+                      {group.institutionName}
+                    </span>
+                  </p>
+                  <p dir="auto" className="mt-2.5 text-xs text-[#4B6075] line-clamp-2 leading-relaxed">
+                    {group.description}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between border-t border-[#D9E2EC] pt-3">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#4B6075]">
+                    <IconUsers className="h-3.5 w-3.5 text-[#2B5B84]" stroke={1.75} />
+                    <span className="font-mono">{group.memberCount ?? 1}</span> · {translateCity(group.city, lang)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectGroup(group.id)}
+                    className="rounded-xl bg-[#F4F6F8] border border-[#CBD6E2] px-3.5 py-2 text-xs font-semibold text-[#1A2B3C] hover:border-[#2B5B84] hover:bg-[#E4EDF5] min-h-[38px]"
+                  >
+                    {t.openGroup}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </motion.section>
   );
 }

@@ -138,54 +138,71 @@
   --lamp-shift-x: 0px;
 }
 
+/* Mobile & touch default: steady illuminated study desk without circular spotlight artifact */
 .reading-lamp-glow {
-  background: radial-gradient(
-    circle calc(var(--lamp-r) * 1.1) at var(--lamp-x) var(--lamp-y),
-    rgba(248, 228, 184, 0.34) 0%,
-    rgba(227, 237, 247, 0.16) 46%,
-    transparent 76%
-  );
+  display: none;
 }
 
 .reading-lamp-lit {
-  -webkit-mask-image: radial-gradient(
-    circle var(--lamp-r) at var(--lamp-x) var(--lamp-y),
-    #000 0%,
-    rgba(0, 0, 0, 0.94) 40%,
-    rgba(0, 0, 0, 0.36) 74%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    circle var(--lamp-r) at var(--lamp-x) var(--lamp-y),
-    #000 0%,
-    rgba(0, 0, 0, 0.94) 40%,
-    rgba(0, 0, 0, 0.36) 74%,
-    transparent 100%
-  );
-  will-change: mask-image, -webkit-mask-image;
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: 1;
 }
 
 .reading-lamp-parallax {
-  transform: translate3d(var(--lamp-shift-x), 0, 0);
+  transform: none;
 }
 
 .reading-lamp-cursor {
   display: none;
 }
 
-@media (pointer: fine) {
+/* Desktop fine-pointer interactive reading lamp */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .reading-lamp-glow {
+    display: block;
+    background: radial-gradient(
+      circle calc(var(--lamp-r) * 1.1) at var(--lamp-x) var(--lamp-y),
+      rgba(248, 228, 184, 0.34) 0%,
+      rgba(227, 237, 247, 0.16) 46%,
+      transparent 76%
+    );
+  }
+
+  .reading-lamp-lit {
+    -webkit-mask-image: radial-gradient(
+      circle var(--lamp-r) at var(--lamp-x) var(--lamp-y),
+      #000 0%,
+      rgba(0, 0, 0, 0.94) 40%,
+      rgba(0, 0, 0, 0.36) 74%,
+      transparent 100%
+    );
+    mask-image: radial-gradient(
+      circle var(--lamp-r) at var(--lamp-x) var(--lamp-y),
+      #000 0%,
+      rgba(0, 0, 0, 0.94) 40%,
+      rgba(0, 0, 0, 0.36) 74%,
+      transparent 100%
+    );
+    will-change: mask-image, -webkit-mask-image;
+  }
+
+  .reading-lamp-parallax {
+    transform: translate3d(var(--lamp-shift-x), 0, 0);
+  }
+
   .reading-lamp-cursor {
     display: block;
     left: var(--lamp-x);
     top: var(--lamp-y);
     transform: translate(-50%, -50%);
   }
-}
 
-/* Graceful non-mask browser fallback */
-@supports not ((mask-image: radial-gradient(circle, #000, transparent)) or (-webkit-mask-image: radial-gradient(circle, #000, transparent))) {
-  .reading-lamp-lit {
-    opacity: 0.9;
+  /* Graceful non-mask browser fallback */
+  @supports not ((mask-image: radial-gradient(circle, #000, transparent)) or (-webkit-mask-image: radial-gradient(circle, #000, transparent))) {
+    .reading-lamp-lit {
+      opacity: 0.9;
+    }
   }
 }
 

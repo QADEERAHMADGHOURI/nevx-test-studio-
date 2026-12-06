@@ -1,14 +1,34 @@
-import { useState, type FormEvent } from 'react';
-import { IconClipboardList, IconMessageCircle, IconPlus, IconShieldCheck } from '@tabler/icons-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  IconAlertCircle,
+  IconClipboardList,
+  IconMessageCircle,
+  IconPlus,
+  IconRefresh,
+  IconShieldCheck,
+} from '@tabler/icons-react';
 import { motion } from 'motion/react';
 import { apiFetch, ApiError } from '../lib/api';
-import { BOOK_CONDITIONS, PAKISTAN_LOCATIONS } from '../lib/pakistanData';
+import {
+  BOOK_CONDITIONS,
+  PAKISTAN_LOCATIONS,
+  TRANSLATIONS,
+  translateApiError,
+  translateCity,
+  translateCondition,
+  translateRequestStatus,
+  type LanguageCode,
+} from '../lib/pakistanData';
 import type { BookRequest, CampusGroup, UserProfile } from '../types/marketplace';
 
 interface BookRequestsViewProps {
+  lang: LanguageCode;
   user: UserProfile | null;
   requests: BookRequest[];
   groups: CampusGroup[];
+  loading?: boolean;
+  error?: string | null;
+  initialOpenForm?: boolean;
   onRefresh: () => Promise<void>;
   onOpenAuth: () => void;
   onStartChat: (userId: string, userName: string, requestId: string) => void;
@@ -16,15 +36,20 @@ interface BookRequestsViewProps {
 }
 
 export function BookRequestsView({
+  lang,
   user,
   requests,
   groups,
+  loading = false,
+  error = null,
+  initialOpenForm = false,
   onRefresh,
   onOpenAuth,
   onStartChat,
   onToast,
 }: BookRequestsViewProps) {
-  const [showForm, setShowForm] = useState(false);
+  const t = TRANSLATIONS[lang];
+  const [showForm, setShowForm] = useState(Boolean(initialOpenForm && user));
   const [bookName, setBookName] = useState('');
   const [subject, setSubject] = useState('');
   const [courseInfo, setCourseInfo] = useState('');
@@ -33,6 +58,12 @@ export function BookRequestsView({
   const [city, setCity] = useState(user?.city || 'Faisalabad');
   const [campusGroupId, setCampusGroupId] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (initialOpenForm && user) {
+      setShowForm(true);
+    }
+  }, [initialOpenForm, user]);
 
   const allCities = PAKISTAN_LOCATIONS.flatMap((p) => p.cities.map((c) => c.city));
 
@@ -64,7 +95,7 @@ export function BookRequestsView({
       setShowForm(false);
       await onRefresh();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Unable to post book request.', 'error');
+      onToast(err instanceof ApiError ? err.message : t.unableLoadRequests, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -91,10 +122,8 @@ export function BookRequestsView({
     >
       <div className="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A2B3C]">Student Book Requests</h1>
-          <p className="mt-1 text-sm text-[#4B6075]">
-            Need a specific edition or semester textbook? Post your request and let campus seniors respond safely.
-          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1A2B3C]">{t.requestsTitle}</h1>
+          <p className="mt-1 text-sm text-[#4B6075]">{t.requestsSub}</p>
         </div>
         <button
           type="button"
@@ -102,81 +131,113 @@ export function BookRequestsView({
           className="inline-flex items-center gap-2 rounded-xl bg-[#2B5B84] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#204668] min-h-[44px] whitespace-nowrap shrink-0"
         >
           <IconPlus className="h-4 w-4" stroke={2} />
-          <span>Post Book Request</span>
+          <span>{t.postBookRequest}</span>
         </button>
       </div>
 
       {showForm && (
         <form onSubmit={handleSubmit} className="glass-panel rounded-3xl p-6 space-y-4">
-          <h2 className="font-display text-lg font-semibold text-[#1A2B3C]">Request a Book</h2>
+          <h2 className="font-display text-lg font-semibold text-[#1A2B3C]">{t.requestABookTitle}</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Book Name *</label>
+              <label htmlFor="req-book-name" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.bookNameLabel}
+              </label>
               <input
+                id="req-book-name"
                 type="text"
                 required
                 value={bookName}
                 onChange={(e) => setBookName(e.target.value)}
-                placeholder="e.g. Data Structures for BSCS Semester 3"
+                placeholder={t.bookNamePlaceholder}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Subject *</label>
+              <label htmlFor="req-subject" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.subjectLabel}
+              </label>
               <input
+                id="req-subject"
                 type="text"
                 required
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g. Computer Science"
+                placeholder={t.subjectPlaceholder}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Course / Class / Semester *</label>
+              <label htmlFor="req-course-info" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.courseInfoLabel}
+              </label>
               <input
+                id="req-course-info"
                 type="text"
                 required
                 value={courseInfo}
                 onChange={(e) => setCourseInfo(e.target.value)}
-                placeholder="e.g. BSCS Semester 3 or FSc Part 2"
+                placeholder={t.courseInfoPlaceholder}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Preferred Condition</label>
+              <label htmlFor="req-condition" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.preferredConditionLabel}
+              </label>
               <select
+                id="req-condition"
                 value={preferredCondition}
                 onChange={(e) => setPreferredCondition(e.target.value)}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               >
                 {BOOK_CONDITIONS.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {translateCondition(c, lang)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">Budget (PKR, 0 for free/donation)</label>
+              <label htmlFor="req-budget-input" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.budgetLabel}
+              </label>
               <input
+                id="req-budget-input"
                 type="number"
                 min={0}
+                step={1}
+                inputMode="numeric"
+                dir="ltr"
                 value={budgetPkr}
-                onChange={(e) => setBudgetPkr(e.target.value)}
+                onKeyDown={(e) => {
+                  if (['-', 'e', 'E', '+'].includes(e.key)) e.preventDefault();
+                }}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    setBudgetPkr('');
+                    return;
+                  }
+                  const n = Number(raw);
+                  if (Number.isFinite(n)) setBudgetPkr(String(Math.max(0, Math.floor(n))));
+                }}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono min-h-[42px]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#4B6075] mb-1">City</label>
+              <label htmlFor="req-city" className="block text-xs font-medium text-[#4B6075] mb-1">
+                {t.cityLabel}
+              </label>
               <select
+                id="req-city"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
               >
                 {allCities.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {translateCity(c, lang)}
                   </option>
                 ))}
               </select>
@@ -184,13 +245,18 @@ export function BookRequestsView({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#4B6075] mb-1">Optional Campus Group</label>
+            <label htmlFor="req-campus-group" className="block text-xs font-medium text-[#4B6075] mb-1">
+              {t.optionalCampusGroupLabel}
+            </label>
             <select
+              id="req-campus-group"
               value={campusGroupId}
               onChange={(e) => setCampusGroupId(e.target.value)}
               className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm min-h-[42px]"
             >
-              <option value="">All Students in {city}</option>
+              <option value="">
+                {t.allStudentsInPrefix} {translateCity(city, lang)}
+              </option>
               {groups
                 .filter((g) => g.approvalStatus === 'approved')
                 .map((g) => (
@@ -207,23 +273,44 @@ export function BookRequestsView({
               onClick={() => setShowForm(false)}
               className="rounded-xl border border-[#CBD6E2] px-4 py-2 text-xs font-semibold text-[#4B6075] hover:bg-[#EAF0F5]"
             >
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="rounded-xl bg-[#2B5B84] px-5 py-2 text-xs font-semibold text-white hover:bg-[#204668] disabled:opacity-50"
             >
-              {submitting ? 'Posting...' : 'Post Request'}
+              {submitting ? t.posting : t.postRequestBtn}
             </button>
           </div>
         </form>
       )}
 
-      {requests.length === 0 ? (
+      {error && requests.length === 0 ? (
+        <div className="glass-panel rounded-2xl p-10 text-center space-y-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-[#9B3439]">
+            <IconAlertCircle className="h-5 w-5 shrink-0" stroke={1.75} />
+            <span>{translateApiError(error, lang)}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onRefresh()}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2B5B84] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#204668]"
+          >
+            <IconRefresh className="h-4 w-4" stroke={1.75} />
+            <span>{t.tryAgain}</span>
+          </button>
+        </div>
+      ) : loading && requests.length === 0 ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[1, 2].map((n) => (
+            <div key={n} className="glass-panel rounded-2xl p-5 h-36 animate-pulse" />
+          ))}
+        </div>
+      ) : requests.length === 0 ? (
         <div className="glass-panel rounded-2xl p-10 text-center">
           <IconClipboardList className="mx-auto h-10 w-10 text-[#2B5B84] mb-3" stroke={1.75} />
-          <p className="text-sm text-[#4B6075]">No book requests posted yet.</p>
+          <p className="text-sm text-[#4B6075]">{t.noRequestsYet}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -235,9 +322,11 @@ export function BookRequestsView({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-mono text-xs font-medium text-[#2B5B84]">
-                        {req.subject} · {req.course_info}
+                        <span dir="auto">{req.subject}</span> · <span dir="auto">{req.course_info}</span>
                       </p>
-                      <h3 className="mt-1 font-display text-lg font-semibold text-[#1A2B3C]">{req.book_name}</h3>
+                      <h3 dir="auto" className="mt-1 font-display text-lg font-semibold text-[#1A2B3C]">
+                        {req.book_name}
+                      </h3>
                     </div>
                     <span
                       className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold ${
@@ -248,23 +337,29 @@ export function BookRequestsView({
                             : 'bg-[#F4F6F8] text-[#4B6075] border border-[#D9E2EC]'
                       }`}
                     >
-                      {req.status}
+                      {translateRequestStatus(req.status, lang)}
                     </span>
                   </div>
 
                   <p className="mt-2 text-xs text-[#4B6075]">
-                    Preferred: {req.preferred_condition} · City: {req.city}
-                    {req.group_name ? ` · ${req.group_name}` : ''}
+                    {t.preferredPrefix} {translateCondition(req.preferred_condition, lang)} · {t.cityPrefix}{' '}
+                    {translateCity(req.city, lang)}
+                    {req.group_name ? (
+                      <>
+                        {' '}
+                        · <span dir="auto">{req.group_name}</span>
+                      </>
+                    ) : null}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#D9E2EC] pt-3">
                   <div className="text-xs text-[#4B6075] flex items-center gap-1.5">
                     {req.verified_student ? <IconShieldCheck className="h-3.5 w-3.5 text-[#2B5B84]" stroke={1.75} /> : null}
-                    <span>{req.requester_name}</span>
+                    <span dir="auto">{req.requester_name}</span>
                     <span>·</span>
-                    <span className="font-mono font-semibold text-[#8F601A]">
-                      {req.budget_pkr > 0 ? `Budget PKR ${req.budget_pkr}` : 'Seeking Donation'}
+                    <span dir="ltr" className="font-mono font-semibold text-[#8F601A]">
+                      {req.budget_pkr > 0 ? `${t.budgetPrefix} ${req.budget_pkr}` : t.seekingDonation}
                     </span>
                   </div>
 
@@ -281,7 +376,7 @@ export function BookRequestsView({
                               : 'bg-[#F4F6F8] border border-[#D9E2EC] text-[#4B6075] hover:text-[#1A2B3C]'
                           }`}
                         >
-                          {st}
+                          {translateRequestStatus(st, lang)}
                         </button>
                       ))}
                     </div>
@@ -297,7 +392,7 @@ export function BookRequestsView({
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#2B5B84] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#204668]"
                       >
                         <IconMessageCircle className="h-3.5 w-3.5" stroke={1.75} />
-                        <span>Offer Book</span>
+                        <span>{t.offerBook}</span>
                       </button>
                     )
                   )}
