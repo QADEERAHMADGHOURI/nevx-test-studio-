@@ -45,7 +45,7 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
 
 export function isHttpsRequest(req: Request): boolean {
   if (req.secure) return true;
-  const proto = String(req.headers['x-forwarded-proto'] ?? '').toLowerCase();
+  const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim().toLowerCase();
   return proto === 'https';
 }
 
@@ -95,8 +95,8 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
     ? "'self' https://apis.google.com https://accounts.google.com"
     : "'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com";
   const connectSrc = isProd
-    ? "'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://firestore.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com"
-    : "'self' ws: wss: https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://firestore.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com";
+    ? "'self' https://*.googleapis.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://firestore.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com"
+    : "'self' ws: wss: https://*.googleapis.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://firestore.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com";
   res.setHeader(
     'Content-Security-Policy',
     [
@@ -141,7 +141,7 @@ export function strictCorsMiddleware(req: Request, res: Response, next: NextFunc
   }
 
   // Also allow matching forwarded host / same host
-  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0]?.trim() || '';
   let sameHost = false;
   try {
     sameHost = Boolean(hostHeader && new URL(origin).host === hostHeader);
@@ -183,7 +183,7 @@ export function csrfProtectionMiddleware(req: AuthenticatedRequest, res: Respons
   }
 
   const origin = req.headers.origin;
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0]?.trim() || '';
   if (origin && host) {
     try {
       const originHost = new URL(origin).host;
