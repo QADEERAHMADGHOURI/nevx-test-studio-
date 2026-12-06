@@ -1,0 +1,216 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAccount() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedAccount() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedAccount() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPublicUser(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'city', 'area', 'verifiedStudent', 'verifiedTeacher', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'city', 'area', 'institution', 'verifiedStudent', 'verifiedTeacher', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && (!('institution' in data) || (data.institution is string && data.institution.size() <= 140))
+        && data.verifiedStudent is bool
+        && data.verifiedTeacher is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateContact(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'city', 'area', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'city', 'area', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedBookmark(data, userId, listingId) {
+      return data.keys().hasAll(['uid', 'listingId', 'title', 'pricePkr', 'city', 'savedAt'])
+        && data.keys().hasOnly(['uid', 'listingId', 'title', 'pricePkr', 'city', 'savedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.listingId is string && data.listingId == listingId && isValidId(data.listingId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (data.pricePkr is int || data.pricePkr is float) && data.pricePkr >= 0 && data.pricePkr <= 200000
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.savedAt is timestamp;
+    }
+
+    function isValidListingMirror(data, listingId) {
+      return data.keys().hasAll([
+          'listingId', 'sellerUid', 'title', 'author', 'category', 'pricePkr',
+          'condition', 'listingType', 'visibility', 'city', 'area', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'sellerUid', 'title', 'author', 'category', 'pricePkr',
+          'condition', 'listingType', 'visibility', 'city', 'area', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.listingId is string && data.listingId == listingId && isValidId(data.listingId)
+        && data.sellerUid is string && isValidId(data.sellerUid)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.author is string && data.author.size() >= 2 && data.author.size() <= 100
+        && data.category in ['School Books', 'College Books', 'University Books', 'Entry Test Books', 'Notes', 'Novels', 'Past Papers']
+        && (data.pricePkr is int || data.pricePkr is float) && data.pricePkr >= 0 && data.pricePkr <= 200000
+        && data.condition in ['New', 'Like New', 'Good', 'Used']
+        && data.listingType in ['For Sale', 'Free/Donate', 'Exchange']
+        && (data.listingType != 'Free/Donate' || data.pricePkr == 0)
+        && data.visibility in ['public', 'group']
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.status in ['active', 'reserved', 'sold', 'given', 'exchanged', 'paused', 'deleted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Connection Health Probe Document (read-only single doc, no list)
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // 4. Admin Role Markers (strictly locked against client writes)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, write: if false;
+    }
+
+    // 5. Public User Profiles (PII-isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicUser(incoming(), userId)
+        && incoming().verifiedStudent == false
+        && incoming().verifiedTeacher == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidPublicUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'area', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Private PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidPrivateContact(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidPrivateContact(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'city', 'area', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Saved Bookmarks subcollection
+      match /saved/{listingId} {
+        allow get: if isValidId(userId) && isValidId(listingId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(listingId)
+          && isOwner(userId)
+          && isValidSavedBookmark(incoming(), userId, listingId)
+          && incoming().savedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(listingId) && isOwner(userId);
+      }
+    }
+
+    // 6. Book Listings Mirror (public discovery without seller phone PII)
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId)
+        && (
+          existing().visibility == 'public'
+          || (isVerifiedAccount() && existing().sellerUid == request.auth.uid)
+          || isAdmin()
+        );
+      allow list: if resource.data.visibility == 'public'
+        || (isVerifiedAccount() && resource.data.sellerUid == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(listingId)
+        && isVerifiedAccount()
+        && isValidListingMirror(incoming(), listingId)
+        && incoming().sellerUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(listingId)
+        && isValidListingMirror(incoming(), listingId)
+        && incoming().listingId == existing().listingId
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isVerifiedAccount()
+            && existing().sellerUid == request.auth.uid
+            && !(existing().status in ['sold', 'given', 'exchanged', 'deleted'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'pricePkr', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(listingId) && (isAdmin() || (isVerifiedAccount() && existing().sellerUid == request.auth.uid));
+    }
+  }
+}

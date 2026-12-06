@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "PublicUserProfile": {
+      "title": "PublicUserProfile",
+      "description": "Public student or teacher marketplace identity without PII such as email or phone.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "institution": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "verifiedStudent": { "type": "boolean" },
+        "verifiedTeacher": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "city", "area", "verifiedStudent", "verifiedTeacher", "createdAt", "updatedAt"]
+    },
+    "PrivateUserContact": {
+      "title": "PrivateUserContact",
+      "description": "Owner-only PII container isolated from public user profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "city", "area", "updatedAt"]
+    },
+    "BookListingMirror": {
+      "title": "BookListingMirror",
+      "description": "Public student book listing metadata synchronized safely without seller phone numbers.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": ["School Books", "College Books", "University Books", "Entry Test Books", "Notes", "Novels", "Past Papers"]
+        },
+        "pricePkr": { "type": "number" },
+        "condition": { "type": "string", "enum": ["New", "Like New", "Good", "Used"] },
+        "listingType": { "type": "string", "enum": ["For Sale", "Free/Donate", "Exchange"] },
+        "visibility": { "type": "string", "enum": ["public", "group"] },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "reserved", "sold", "given", "exchanged", "paused", "deleted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "sellerUid", "title", "author", "category", "pricePkr", "condition", "listingType", "visibility", "city", "area", "status", "createdAt", "updatedAt"]
+    },
+    "SavedBookmark": {
+      "title": "SavedBookmark",
+      "description": "Student's personal saved book bookmark.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pricePkr": { "type": "number" },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "listingId", "title", "pricePkr", "city", "savedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PublicUserProfile" },
+      "description": "Public student/teacher display profile without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateUserContact" },
+      "description": "Owner-private contact and email information."
+    },
+    "/users/{userId}/saved/{listingId}": {
+      "schema": { "$ref": "#/entities/SavedBookmark" },
+      "description": "Private saved books list owned by the student."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/BookListingMirror" },
+      "description": "Public book catalog documents synced without phone numbers."
+    }
+  }
+}

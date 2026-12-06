@@ -1,0 +1,6 @@
+{
+  "name": "Nevx Store",
+  "description": "Buy & Sell Books, Student to Student — Pakistan's student marketplace for textbooks, notes, free book donations, book requests, and verified campus exchanges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
